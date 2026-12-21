@@ -1,6 +1,6 @@
 # VECTORFALL 2.0 · Supervivencia
 
-Encargo para Gemini Neon sobre la base ec440d3. Documento de diseño, pendiente de implementación. Mantener el arte de Operación Ceniza, juego offline, dos sticks, siete armas y los tres sectores. Crear una rama gemini/supervivencia-2 a partir de la versión que contenga este documento. Conservar AGENTS.md. Presentar cambios jugables en PR para revisión.
+Diseño implementado en la rama `codex/supervivencia-2` sobre `ec440d3`. Consulta las [pruebas y limitaciones](IMPLEMENTATION_STATUS.md) antes de ajustar el balance.
 
 ## 1. La ronda termina y el jugador sigue al mando
 

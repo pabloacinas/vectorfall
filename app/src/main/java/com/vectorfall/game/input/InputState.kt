@@ -12,6 +12,13 @@ class InputState {
 
     // One-shot latched actions consumed per fixed physics tick
     var dashRequested: Boolean = false
+    var reloadRequested = false
+    var aiming = false
+    var throwAngle: Float? = null
+    fun releaseGrenade() {
+        if (aiming) bombRequested = true
+        aiming = false
+    }
     var bombRequested: Boolean = false
     var pauseRequested: Boolean = false
     var interactRequested: Boolean = false
@@ -29,6 +36,8 @@ class InputState {
 
     fun clearLatches() {
         dashRequested = false
+        reloadRequested = false
+        if (!aiming) throwAngle = null
         bombRequested = false
         pauseRequested = false
         interactRequested = false

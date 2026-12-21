@@ -33,6 +33,10 @@ class TouchController {
 
     // HUD button hitboxes (updated on resize)
     val dashBtnRect = RectF()
+    val reloadBtnRect = RectF()
+    private var grenadeId = -1
+    private var originX = 0f
+    private var originY = 0f
     val bombBtnRect = RectF()
     val pauseBtnRect = RectF()
     val swapWeaponBtnRect = RectF()
@@ -82,6 +86,8 @@ class TouchController {
             h - margin
         )
 
+        reloadBtnRect.set(swapWeaponBtnRect)
+        reloadBtnRect.offset(0f, -swapH - margin * 0.3f)
         // Contextual Zombies Interact pill (bottom-center) — only active near doors/stations
         val intW = (w * 0.27f).coerceIn(280f, 520f)
         val intH = (h * 0.115f).coerceIn(74f, 120f)
@@ -94,6 +100,7 @@ class TouchController {
     }
 
     fun reset() {
+        grenadeId = -1
         leftPointerId = -1
         rightPointerId = -1
         leftAxisX = 0f
@@ -142,8 +149,16 @@ class TouchController {
                     return true
                 }
                 if (bombBtnRect.contains(x, y)) {
-                    out.bombRequested = true
+                    grenadeId = pointerId
+                    originX = x
+                    originY = y
+                    out.aiming = true
+                    out.throwAngle = null
                     bombPressedVisual = true
+                    return true
+                }
+                if (reloadBtnRect.contains(x,y)) {
+                    out.reloadRequested = true
                     return true
                 }
                 if (swapVisible && swapWeaponBtnRect.contains(x, y)) {
@@ -177,6 +192,9 @@ class TouchController {
                     val id = event.getPointerId(i)
                     val x = event.getX(i)
                     val y = event.getY(i)
+                    if (id == grenadeId && hypot(y-originY,x-originX) > stickRadius * 0.12f) {
+                        out.throwAngle = kotlin.math.atan2(y-originY,x-originX)
+                    }
                     if (id == leftPointerId) {
                         updateStick(x, y, true)
                     } else if (id == rightPointerId) {
@@ -187,10 +205,15 @@ class TouchController {
 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
                 dashPressedVisual = false
-                bombPressedVisual = false
+                if (pointerId == grenadeId) {
+                    if (actionMasked != MotionEvent.ACTION_CANCEL) out.releaseGrenade()
+                    grenadeId = -1
+                    bombPressedVisual = false
+                }
                 swapPressedVisual = false
                 interactPressedVisual = false
                 if (actionMasked == MotionEvent.ACTION_CANCEL) {
+                    out.aiming = false
                     reset()
                 } else if (pointerId == leftPointerId) {
                     leftPointerId = -1

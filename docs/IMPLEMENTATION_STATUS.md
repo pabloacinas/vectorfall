@@ -1,3 +1,17 @@
+# Supervivencia 2.0
+
+Rama `codex/supervivencia-2` sobre `ec440d3`. Se conservan el paquete, los permisos, las preferencias de carrera y las claves de los mapas.
+
+- Gradle ejecutó 36 pruebas JVM sin fallos y generó el APK debug. Se comprobó la firma v2, la alineación y el permiso único VIBRATE.
+- Prueba complementaria fuera del proyecto con Paparazzi, preferencias simuladas y audio de campo sustituido por un doble silencioso. Se renderizaron los tres mapas en 1280 × 720 y 1600 × 720. Se inyectaron pulsaciones táctiles y de mando. La prueba coloca al jugador directamente en algunos objetivos y automatiza el apuntado.
+- El entrenamiento llegó al selector tras un lanzamiento fallido, una compra de cargador y una minihorda. El saldo de práctica tras la compra fue de 300. En una sesión con invulnerabilidad se llegó a R2 sin comprar y se comprobó que la pausa y el catálogo congelan la tregua.
+- La prueba de perforación contra un coloso de 260 HP dejó 155 HP y concedió 5 puntos. Una granada solicitada durante 55 ms de pausa de impacto se lanzó una sola vez. Reiniciar descartó los proyectiles y restauró el inventario.
+- Pendiente en dispositivo físico con personas nuevas. Comprobar la duración y comprensión del tutorial, controles multitáctiles y gatillos, rendimiento y audio. Anotar primera compra importante, primer nivel del banco y supervivencia en rondas avanzadas. Los objetivos R2–3 y R6–9 siguen siendo hipótesis de diseño.
+
+[Granada](screens/granada.png) · [Catálogo](screens/accesorios.png)
+
+---
+
 # Estado de Operación Ceniza
 
 Base de implementación `e1b59fd`. Rama `codex/operacion-ceniza`. El paquete y las preferencias de carrera mantienen sus identificadores. No se realizó una migración de datos.

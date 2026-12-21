@@ -3,7 +3,6 @@ package com.vectorfall.game
 import com.vectorfall.game.entities.*
 import com.vectorfall.game.maps.*
 import com.vectorfall.game.math.Vec2
-import com.vectorfall.game.upgrades.*
 import com.vectorfall.game.waves.*
 import com.vectorfall.game.weapons.PerkType
 import kotlin.random.Random
@@ -13,23 +12,25 @@ import org.junit.Test
 class OperationAshTest {
     @Test fun armorAbsorbsBeforeHealthAndResetsRecharge() {
         val p = Player()
+        p.restorePlate()
+        p.restorePlate()
         assertTrue(p.applyDamage(35, DamageSource.MINE))
         assertEquals(15, p.armor)
         assertEquals(100, p.health)
         assertFalse(p.applyDamage(20, DamageSource.BITE))
-        p.regenerateArmor(9.9f)
+        p.recover(9.9f)
         p.invulnTimer = 0f
         assertTrue(p.applyDamage(20, DamageSource.BITE))
         assertEquals(95, p.health)
-        p.regenerateArmor(1f)
+        p.recover(1f)
         assertEquals(0, p.armor)
-        p.regenerateArmor(9f)
-        assertEquals(25, p.armor)
+        p.recover(9f)
+        assertEquals(0, p.armor)
         p.heal(35)
         assertEquals(100, p.health)
         p.grantPerk(PerkType.JUGGER_CORE)
         assertEquals(150, p.health)
-        assertEquals(75, p.armor)
+        assertEquals(0, p.armor)
         p.invulnTimer = 0f
         p.dashActiveTimer = 0.1f
         assertFalse(p.applyDamage(1000, DamageSource.BOSS))
@@ -99,21 +100,6 @@ class OperationAshTest {
             map.spawnPoints.clear()
             assertNull(map.pickSpawnPoint(player.x, player.y, rng))
         }
-    }
-
-    @Test fun exhaustedUpgradesOfferOnlySupplies() {
-        val manager = UpgradeManager()
-        val p = Player()
-        val combo = ComboSystem()
-        for (upgrade in UpgradeId.entries.filter { it.maxStacks > 0 }) {
-            repeat(upgrade.maxStacks + 1) { manager.applyUpgrade(upgrade, p, combo) }
-            assertEquals(upgrade.maxStacks, manager.getStacks(upgrade))
-        }
-        val options = manager.rollChoices(Random(42))
-        assertEquals(setOf(UpgradeId.PAYOUT, UpgradeId.MEDKIT, UpgradeId.SUPPLIES), options.toSet())
-        val initial = p.essence
-        manager.applyUpgrade(UpgradeId.PAYOUT, p, combo)
-        assertEquals(initial + 500, p.essence)
     }
 
     @Test fun pooledEnemyForgetsEliteAndRecoveryState() {

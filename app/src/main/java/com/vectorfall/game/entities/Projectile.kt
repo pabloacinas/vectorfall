@@ -3,6 +3,20 @@ package com.vectorfall.game.entities
 import com.vectorfall.game.math.Vec2
 
 class Projectile {
+    private val hits = IntArray(12)
+    private var count = 0
+    var incendiary = false
+    var shotgun = false
+    var dangerous = false
+    var distance = 0f
+
+    fun register(serial: Int): Boolean {
+        for (i in 0 until count) if (hits[i] == serial) return false
+        if (count == hits.size) return false
+        hits[count++] = serial
+        return true
+    }
+
     val pos = Vec2()
     val prevPos = Vec2()
     val vel = Vec2()
@@ -29,6 +43,11 @@ class Projectile {
         isWonder: Boolean = false,
         isPackAPunched: Boolean = false
     ) {
+        count = 0
+        distance = 0f
+        incendiary = false
+        shotgun = false
+        dangerous = false
         pos.set(x, y)
         prevPos.set(x, y)
         vel.set(vx, vy)

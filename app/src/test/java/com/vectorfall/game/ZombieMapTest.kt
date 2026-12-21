@@ -33,8 +33,8 @@ class ZombieMapTest {
             assertTrue("$mapId missing WALL_WEAPON", kinds.contains(InteractableKind.WALL_WEAPON))
             assertTrue("$mapId missing LASER_TRAP", kinds.contains(InteractableKind.LASER_TRAP))
 
-            val perksPresent = state.interactables.mapNotNull { it.perkType }.toSet()
-            assertEquals("$mapId should offer all 4 Perks", PerkType.entries.size, perksPresent.size)
+            val perksPresent = state.interactables.flatMap { com.vectorfall.game.engine.Catalog.offers(com.vectorfall.game.entities.Player(),it) }.map { it.name }.toSet()
+            assertTrue(PerkType.entries.all { it.title in perksPresent })
 
             // Player spawn must not be stuck inside any wall or closed door
             val spawnCheck = Vec2(state.playerSpawn.x, state.playerSpawn.y)
@@ -85,17 +85,16 @@ class ZombieMapTest {
         // Open path to Reactor (Zone 2) where Pack-a-Punch sits
         state.openDoor(state.doors[1])
         val pap = state.interactables.first { it.kind == InteractableKind.PACK_A_PUNCH }
-        val perks = BooleanArray(PerkType.entries.size)
 
         // Before power is on, Pack-a-Punch is unavailable even with plenty of Essence
-        val before = state.findNearestAction(pap.x, pap.y, 9000, perks, false, WeaponId.PULSE_PISTOL)
+        val before = state.findNearestAction(pap.x, pap.y, 9000)
         assertNotNull(before)
         assertTrue(before is NearbyAction.Station)
         assertFalse(before!!.available)
 
         // Activate power -> Pack-a-Punch becomes available
         assertTrue(state.activatePower())
-        val after = state.findNearestAction(pap.x, pap.y, 9000, perks, false, WeaponId.PULSE_PISTOL)
+        val after = state.findNearestAction(pap.x, pap.y, 9000)
         assertNotNull(after)
         assertTrue(after!!.available)
     }

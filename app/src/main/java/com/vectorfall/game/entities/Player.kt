@@ -4,11 +4,12 @@ import com.vectorfall.game.engine.GameConfig
 import com.vectorfall.game.math.Vec2
 import com.vectorfall.game.waves.Cooldown
 import com.vectorfall.game.weapons.PerkType
+import com.vectorfall.game.weapons.Mod
 import com.vectorfall.game.weapons.WeaponId
 import com.vectorfall.game.weapons.WeaponSlot
 
 enum class DamageSource(val base: Int) {
-    PARASITE(10), BITE(20), BULLET(15), CHARGE(30), MINE(35), BLAST(35), BRUTE(40), BOSS(45)
+    PARASITE(10), BITE(34), BULLET(15), CHARGE(45), MINE(35), BLAST(35), BRUTE(60), BOSS(45)
 }
 
 class Player {
@@ -21,7 +22,13 @@ class Player {
         armor -= absorbed
         health = (health - (amount - absorbed)).coerceAtLeast(0)
         invulnTimer = GameConfig.PLAYER_HURT_INVULN
-        armorRegenTimer = 0f
+        sinceHit = 0f
+        recovery = 0f
+        if (health == 0 && hasPerk(PerkType.REVIVE) && !revived) {
+            revived = true
+            health = maxHealth
+            invulnTimer = 3f
+        }
         hurtFlash = 1f
         return true
     }
@@ -37,16 +44,15 @@ class Player {
         armor = (armor + 25).coerceAtMost(maxArmor)
     }
 
-    fun regenerateArmor(dt: Float) {
-        if (armor == maxArmor) {
-            armorRegenTimer = 0f
-            return
-        }
-        armorRegenTimer += dt
-        if (armorRegenTimer >= 10f) {
-            restorePlate()
-            armorRegenTimer = 0f
-        }
+    var revived = false
+    private var recovery = 0f
+    fun recover(dt: Float) {
+        val medic = hasPerk(PerkType.MEDIC)
+        sinceHit += dt
+        val eligible = (sinceHit - if (medic) 4f else 6f).coerceIn(0f, dt)
+        recovery += eligible * if (medic) 25 else 15
+        heal(recovery.toInt())
+        recovery -= recovery.toInt()
     }
 
     val pos = Vec2(GameConfig.ARENA_WIDTH * 0.5f, GameConfig.ARENA_HEIGHT * 0.5f)
@@ -60,11 +66,11 @@ class Player {
     // Survival & resources
     var health: Int = GameConfig.PLAYER_BASE_HEALTH
     var maxHealth: Int = GameConfig.PLAYER_BASE_HEALTH
-    var armor: Int = GameConfig.PLAYER_BASE_ARMOR
+    var armor = 0
     var maxArmor: Int = GameConfig.PLAYER_BASE_ARMOR
-    var armorRegenTimer: Float = 0f
+    var sinceHit: Float = 0f
     var bombs: Int = GameConfig.PLAYER_BASE_BOMBS
-    var maxBombs: Int = 5
+    var maxBombs = 4
 
     // Zombies Economy, Weapons & Perks
     var essence: Int = GameConfig.PLAYER_START_ESSENCE
@@ -76,16 +82,10 @@ class Player {
     val activeWeapon: WeaponSlot
         get() = weapons[activeWeaponIndex]
 
-    // Combat & movement modifiers (accumulated from roguelite upgrades)
+    // Combat & movement modifiers
     var moveSpeed: Float = GameConfig.PLAYER_BASE_SPEED
-    var fireInterval: Float = GameConfig.PLAYER_BASE_FIRE_INTERVAL
-    var bulletDamage: Float = GameConfig.PLAYER_BASE_DAMAGE
-    var extraProjectiles: Int = 0
-    var pierceCount: Int = 0
-    var ricochetCount: Int = 0
     var bombRadiusScale: Float = 1f
     var magnetRadius: Float = GameConfig.PLAYER_BASE_MAGNET
-    var dashShockwaveLevel: Int = 0
 
     // Cooldowns & timers
     val dashCooldown = Cooldown(GameConfig.PLAYER_DASH_COOLDOWN)
@@ -97,7 +97,6 @@ class Player {
 
     // Temporary power-up timers
     var rapidFireTimer: Float = 0f
-    var tripleShotTimer: Float = 0f
     var overdriveTimer: Float = 0f
     var instaKillTimer: Float = 0f
     var doublePointsTimer: Float = 0f
@@ -118,10 +117,12 @@ class Player {
         health = GameConfig.PLAYER_BASE_HEALTH
         maxHealth = GameConfig.PLAYER_BASE_HEALTH
         maxArmor = GameConfig.PLAYER_BASE_ARMOR
-        armor = maxArmor
-        armorRegenTimer = 0f
+        armor = 0
+        revived = false
+        sinceHit = 0f
+        recovery = 0f
         bombs = GameConfig.PLAYER_BASE_BOMBS
-        maxBombs = 5
+        maxBombs = 4
 
         essence = GameConfig.PLAYER_START_ESSENCE
         weapons[0].set(WeaponId.PULSE_PISTOL, false)
@@ -131,14 +132,8 @@ class Player {
         perks.fill(false)
 
         moveSpeed = GameConfig.PLAYER_BASE_SPEED
-        fireInterval = GameConfig.PLAYER_BASE_FIRE_INTERVAL
-        bulletDamage = GameConfig.PLAYER_BASE_DAMAGE
-        extraProjectiles = 0
-        pierceCount = 0
-        ricochetCount = 0
         bombRadiusScale = 1f
         magnetRadius = GameConfig.PLAYER_BASE_MAGNET
-        dashShockwaveLevel = 0
 
         dashCooldown.duration = GameConfig.PLAYER_DASH_COOLDOWN
         dashCooldown.reset()
@@ -152,13 +147,13 @@ class Player {
         muzzleFlashTimer = 0f
 
         rapidFireTimer = 0f
-        tripleShotTimer = 0f
         overdriveTimer = 0f
         instaKillTimer = 0f
         doublePointsTimer = 0f
     }
 
     fun equipWeapon(newId: WeaponId, packAPunched: Boolean = false) {
+        activeWeapon.reload = 0f
         // If already owning this weapon in either slot, switch to it (and upgrade if PaP)
         if (weapons[0].id == newId) {
             activeWeaponIndex = 0
@@ -181,6 +176,7 @@ class Player {
 
     fun swapWeapon(): Boolean {
         if (!hasSecondaryWeapon) return false
+        activeWeapon.reload = 0f
         activeWeaponIndex = 1 - activeWeaponIndex
         return true
     }
@@ -188,24 +184,16 @@ class Player {
     fun hasPerk(perk: PerkType): Boolean = perks[perk.ordinal]
 
     fun grantPerk(perk: PerkType): Boolean {
-        if (perks[perk.ordinal]) return false
+        if (perkCount() >= 4 || perks[perk.ordinal]) return false
         perks[perk.ordinal] = true
         when (perk) {
             PerkType.JUGGER_CORE -> {
                 maxHealth = 150
-                health = maxHealth
-                maxArmor = maxArmor + 25
-                armor = maxArmor
+                heal(50)
             }
-            PerkType.SPEED_FLUX -> {
-                dashCooldown.duration = (dashCooldown.duration * 0.78f).coerceAtLeast(0.55f)
-            }
-            PerkType.DOUBLE_PULSE -> {
-                // Handled dynamically in effectiveDamage() and effectiveProjectileCount()
-            }
-            PerkType.STAMIN_DRIVE -> {
-                moveSpeed *= 1.22f
-            }
+            PerkType.STAMIN_DRIVE -> moveSpeed *= 1.15f
+            PerkType.ARTIFICER -> bombRadiusScale = 1.3f
+            else -> Unit
         }
         return true
     }
@@ -217,51 +205,22 @@ class Player {
     }
 
     fun effectiveFireInterval(): Float {
-        val weaponScale = activeWeapon.id.baseFireInterval / GameConfig.PLAYER_BASE_FIRE_INTERVAL
-        var interval = fireInterval * weaponScale
-        if (activeWeapon.packAPunched) interval *= 0.80f
-        if (hasPerk(PerkType.SPEED_FLUX)) interval *= 0.72f
+        var interval = activeWeapon.id.baseFireInterval
+        if (Mod.FAST in activeWeapon.mods) interval /= 1.12f
         if (rapidFireTimer > 0f) interval *= 0.62f
         if (overdriveTimer > 0f) interval *= 0.72f
         return interval.coerceAtLeast(0.038f)
     }
 
-    fun effectiveProjectileCount(): Int {
-        var count = activeWeapon.id.basePellets + extraProjectiles
-        if (activeWeapon.packAPunched && activeWeapon.id.basePellets == 1 && activeWeapon.id.explosionRadius <= 0f) {
-            count += 1
-        } else if (activeWeapon.packAPunched && activeWeapon.id.basePellets > 1) {
-            count += 2
-        }
-        if (hasPerk(PerkType.DOUBLE_PULSE)) count += 1
-        if (tripleShotTimer > 0f) count += 2
-        return count.coerceAtMost(9)
-    }
+    fun effectiveProjectileCount() = activeWeapon.id.basePellets +
+        (if (Mod.DOUBLE in activeWeapon.mods) 1 else 0)
 
-    fun effectiveDamage(): Float {
-        val upgradeMult = bulletDamage / GameConfig.PLAYER_BASE_DAMAGE
-        var dmg = activeWeapon.id.baseDamage * upgradeMult
-        if (activeWeapon.packAPunched) dmg *= 1.85f
-        if (hasPerk(PerkType.DOUBLE_PULSE)) dmg *= 1.35f
-        if (overdriveTimer > 0f) dmg *= 1.45f
-        return dmg
-    }
+    fun effectiveDamage() = activeWeapon.id.baseDamage * WeaponSlot.power[activeWeapon.level] *
+        (if (hasPerk(PerkType.DOUBLE_PULSE)) 1.2f else 1f) * (if (overdriveTimer > 0f) 1.45f else 1f)
 
-    fun effectivePierce(): Int {
-        var p = activeWeapon.id.basePierce + pierceCount
-        if (activeWeapon.packAPunched) p += 1
-        return p
-    }
-
-    fun effectiveChainTargets(): Int {
-        val base = activeWeapon.id.chainTargets
-        if (base <= 0) return 0
-        return if (activeWeapon.packAPunched) base + 3 else base
-    }
-
-    fun effectiveExplosionRadius(): Float {
-        val base = activeWeapon.id.explosionRadius
-        if (base <= 0f) return 0f
-        return if (activeWeapon.packAPunched) base * 1.35f else base
-    }
+    fun effectivePierce() = activeWeapon.id.basePierce + if (Mod.PIERCE in activeWeapon.mods) 1 else 0
+    fun effectiveChainTargets() = activeWeapon.id.chainTargets
+    fun effectiveExplosionRadius() = if (Mod.BLAST in activeWeapon.mods) 85f else activeWeapon.id.explosionRadius
+    val needsKnife get() = weapons[0].magazine + weapons[0].reserve == 0 &&
+        (!hasSecondaryWeapon || weapons[1].magazine + weapons[1].reserve == 0)
 }

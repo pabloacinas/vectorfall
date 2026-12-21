@@ -63,10 +63,17 @@ class GamepadController {
 
         if (isPlaying) {
             if (l2 > 0.55f && !l2WasDown) out.dashRequested = true
-            if (r2 > 0.55f && !r2WasDown) out.bombRequested = true
+            if (r2 > 0.55f && !r2WasDown) out.aiming = true
+            if (r2 <= 0.55f && r2WasDown) out.releaseGrenade()
         } else {
             val hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X)
-            val navAxis = if (abs(hatX) > 0.5f) hatX else leftX
+            val hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
+            val navAxis = when {
+                abs(hatX) > 0.5f -> hatX
+                abs(hatY) > 0.5f -> hatY
+                abs(leftY) > abs(leftX) -> leftY
+                else -> leftX
+            }
             if (abs(navAxis) > 0.6f && !dpadNavCooldown) {
                 out.uiNavDir = if (navAxis > 0f) 1 else -1
                 dpadNavCooldown = true
@@ -94,9 +101,13 @@ class GamepadController {
                     out.dashRequested = true
                     true
                 }
-                KeyEvent.KEYCODE_BUTTON_L1,
+                KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.KEYCODE_BUTTON_L1,
                 KeyEvent.KEYCODE_BUTTON_B -> {
-                    out.bombRequested = true
+                    out.aiming = true
+                    true
+                }
+                KeyEvent.KEYCODE_BUTTON_THUMBR, KeyEvent.KEYCODE_R -> {
+                    out.reloadRequested = true
                     true
                 }
                 KeyEvent.KEYCODE_BUTTON_X,

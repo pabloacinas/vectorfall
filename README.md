@@ -32,7 +32,8 @@ Abre el enlace con tu sesión de GitHub iniciada. Descarga `VECTORFALL.apk` dire
 - **Botón contextual inferior central**: Aparece automáticamente al acercarte a compuertas, suministros, generador, banco de armas, dispensadores, expositores, trampas o plataformas.
 - **Botón `ARMA` (inferior derecha, junto a EVADIR)**: Muestra el arma activa (y estrella si está mejorada en el banco de armas) y permite alternar entre tus 2 armas.
 - **Botón `EVADIR` (inferior derecha)**: Impulso rápido con invulnerabilidad breve, polvo y arco radial de cooldown.
-- **Botón `PULSO` (sobre EVADIR)**: Detona una bomba radial que elimina balas enemigas, minas y daña masivamente enemigos.
+- **Contador de munición**. Tócalo para recargar. Al vaciar el cargador se inicia la recarga automática.
+- **GRANADA**. Toca para lanzar hacia la mira o mantén pulsado, arrastra para apuntar y suelta. Explota a los 1,2 s.
 - **Botón `||` (superior derecha, junto al minimapa táctico)**: Pausa.
 
 ### Mando físico (Xbox / DualSense / 8BitDo / Backbone)
@@ -41,7 +42,8 @@ Abre el enlace con tu sesión de GitHub iniciada. Descarga `VECTORFALL.apk` dire
 - **Interactuar / Comprar / Activar**: `X` (o `E` / `F` en teclado).
 - **Cambiar de arma**: `Y` (o `Q` en teclado).
 - **Esquiva**: `R1`, `A` o gatillo `L2`.
-- **Granada de pulso**: `L1`, `B` o gatillo `R2`.
+- **Recarga** con el stick derecho (R3).
+- **Granada de fragmentación**: `L1`, `B` o gatillo `R2`.
 - **Pausa**: `Start` / `Select`.
 - **Menús, selector de mapa y mejoras**: D-Pad / Stick izquierdo + `A` para confirmar + `B` para volver.
 
@@ -49,11 +51,15 @@ Abre el enlace con tu sesión de GitHub iniciada. Descarga `VECTORFALL.apk` dire
 
 ## Cómo sobrevivir
 
-- Empiezas con 100 HP y dos placas de 25. Una placa se recupera cada diez segundos sin daño. Busca botiquines para recuperar 35 HP. Cada ronda superada restaura 15 HP.
-- Búnker 17 tiene cuatro alas. Complejo Hélix rodea un laboratorio central. En Osario, la cripta comunica cuatro sectores de pasillos estrechos.
-- Conserva dos armas y cambia entre ellas. La munición es ilimitada. Invierte 950 puntos en suministros aleatorios o 3000 en mejorar el arma activa.
-- Tras cada ronda, elige una mejora. Los sabuesos llegan en las rondas 4, 9, 14 y sucesivas. Cada cinco rondas aparece un jefe.
-- En ajustes puedes elegir la calidad gráfica y ocultar las manchas de sangre. Los ajustes y récords se guardan en el dispositivo.
+- Al pulsar Jugar por primera vez puedes entrenar en Búnker 17. Repite desde Cómo jugar o sal desde la pausa. El entrenamiento tiene su propio inventario y no guarda récords.
+- Empiezas con 100 HP, sin blindaje, dos granadas y 500 puntos. Tras seis segundos sin recibir daño recuperas 15 HP por segundo. Compra o recoge hasta dos placas.
+- Busca el signo + verde para comprar munición, placas y granadas. Si agotas ambas armas, apunta para usar el cuchillo.
+- La llave inglesa naranja señala la mesa de accesorios del norte. Cada arma admite dos. Cuando está llena, el siguiente sustituye al más antiguo sin reembolso. Los dispensadores azules ofrecen parejas de ventajas, con un máximo de cuatro equipadas.
+- Activa el generador para usar el banco violeta. Sus tres niveles cuestan 5000, 12 500 y 25 000 puntos. Cambiar de ranura conserva las mejoras, sustituir el arma las elimina.
+- Entre rondas tienes 12 segundos para moverte y comprar. El catálogo detiene el reloj. En pausa, abre Guía para consultar las estaciones y los accesos.
+- Los sabuesos llegan en las rondas 4, 9, 14 y sucesivas. Cada cinco rondas aparece un jefe.
+
+[Práctica de granadas](docs/screens/granada.png) · [Mesa de accesorios](docs/screens/accesorios.png) · [Reglas de Supervivencia 2.0](docs/SUPERVIVENCIA_2.md)
 
 ## Desarrollo
 

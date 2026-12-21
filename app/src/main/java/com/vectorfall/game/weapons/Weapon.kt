@@ -56,7 +56,7 @@ enum class WeaponId(
         bulletRadius = 5.5f,
         color = 0xFF33FFCC.toInt(),
         papColor = 0xFFFF44FF.toInt(),
-        wallCost = 1000,
+        wallCost = 1500,
         boxWeight = 16,
         shootPitch = 1.24f
     ),
@@ -75,7 +75,7 @@ enum class WeaponId(
         bulletRadius = 6.5f,
         color = 0xFFFF9922.toInt(),
         papColor = 0xFFFF3355.toInt(),
-        wallCost = 1250,
+        wallCost = 2000,
         boxWeight = 16,
         shootPitch = 0.72f
     ),
@@ -94,7 +94,7 @@ enum class WeaponId(
         bulletRadius = 9f,
         color = 0xFF66AAFF.toInt(),
         papColor = 0xFFAA55FF.toInt(),
-        wallCost = 1800,
+        wallCost = 3500,
         boxWeight = 14,
         shootPitch = 0.65f
     ),
@@ -113,7 +113,7 @@ enum class WeaponId(
         bulletRadius = 11.5f,
         color = 0xFFFF5533.toInt(),
         papColor = 0xFFFF22AA.toInt(),
-        wallCost = 2200,
+        wallCost = 4000,
         boxWeight = 13,
         shootPitch = 0.58f
     ),
@@ -159,8 +159,8 @@ enum class WeaponId(
     );
 
     companion object {
-        fun rollMysteryBox(rng: Random, excludeCurrent: WeaponId? = null): WeaponId {
-            val pool = entries.filter { it != PULSE_PISTOL && it != excludeCurrent }
+        fun rollMysteryBox(rng: Random, excludeCurrent: WeaponId? = null, other: WeaponId? = null): WeaponId {
+            val pool = entries.filter { it != PULSE_PISTOL && it != excludeCurrent && it != other }
             val totalWeight = pool.sumOf { it.boxWeight }
             var r = rng.nextInt(totalWeight)
             for (w in pool) {
@@ -172,55 +172,81 @@ enum class WeaponId(
     }
 }
 
-class WeaponSlot(
-    var id: WeaponId = WeaponId.PULSE_PISTOL,
-    var packAPunched: Boolean = false
-) {
-    val activeName: String
-        get() = if (packAPunched) id.papName else id.displayName
+enum class Mod(val title: String, val cost: Int, val effect: String, val special: Boolean = false) {
+    GRIP("Empuñadura",1250,"−35 % dispersión"),
+    MAG("Cargador",1500,"+30 % capacidad"),
+    FAST("Mecanismo rápido",2500,"+12 % cadencia"),
+    PIERCE("Perforación",2500,"Atraviesa un objetivo más"),
+    FIRE("Incendiaria",3000,"Quema durante 2 s • 24 de daño"),
+    BLAST("Explosiva",4500,"Daño en un radio de 85",true),
+    BOUNCE("Rebote",4000,"Un rebote al 50 % de daño",true),
+    DOUBLE("Segundo proyectil",5000,"Una bala extra al 40 %",true)
+}
 
-    val activeColor: Int
-        get() = if (packAPunched) id.papColor else id.color
+class WeaponSlot(id: WeaponId = WeaponId.PULSE_PISTOL, packAPunched: Boolean = false) {
+    var id = id
+        private set
+    var level = if (packAPunched) 1 else 0
+    var packAPunched: Boolean
+        get() = level > 0
+        set(value) { level = if (value) maxOf(level, 1) else 0 }
+    val mods = mutableListOf<Mod>()
+    val capacity get() = capacityWith(Mod.MAG in mods)
+    fun capacityWith(extended: Boolean): Int {
+        val n = clips[id.ordinal]
+        return if (extended) (n * 13 + 5) / 10 else n
+    }
+    val maxReserve get() = reserves[id.ordinal]
+    val ammoPrice get() = if (level > 0) 500 + level * 500 else prices[id.ordinal]
+    var magazine = capacity
+    var reserve = maxReserve
+    var reload = 0f
+    var heat = 0f
+    val activeName get() = if (packAPunched) id.papName + " " + level else id.displayName
+    val activeColor get() = if (packAPunched) id.papColor else id.color
 
     fun set(newId: WeaponId, pap: Boolean = false) {
         id = newId
-        packAPunched = pap
+        level = if (pap) 1 else 0
+        mods.clear()
+        magazine = capacity
+        reserve = maxReserve
+        reload = 0f
+        heat = 0f
+    }
+
+    fun tickReload(dt: Float, manual: Boolean, fast: Boolean): Boolean {
+        heat = (heat - dt * 0.65f).coerceAtLeast(0f)
+        if (reserve == 0 || magazine == capacity) return false
+        val duration = seconds[id.ordinal] / if (fast) 1.35f else 1f
+        if (reload <= 0f && (manual || magazine == 0)) reload = duration
+        if (reload <= 0f) return false
+        reload = (reload - dt).coerceAtLeast(0f)
+        if (reload > 0f) return false
+        val shell = id == WeaponId.FRACTAL_SHOTGUN
+        val transfer = if (shell) 1 else minOf(capacity - magazine, reserve)
+        magazine += transfer
+        reserve -= transfer
+        if (shell && magazine < capacity && reserve > 0) reload = duration
+        return true
+    }
+
+    companion object {
+        private val clips = intArrayOf(12,30,6,5,4,8,15)
+        private val reserves = intArrayOf(72,150,42,35,20,32,60)
+        private val seconds = floatArrayOf(1.4f,2.1f,0.55f,3.2f,3.5f,3.8f,2.8f)
+        private val prices = intArrayOf(300,500,600,800,900,900,900)
+        val power = floatArrayOf(1f,1.4f,1.9f,2.6f)
     }
 }
 
-enum class PerkType(
-    val title: String,
-    val shortCode: String,
-    val description: String,
-    val cost: Int,
-    val color: Int
-) {
-    JUGGER_CORE(
-        title = "FORTALEZA",
-        shortCode = "FOR",
-        description = "+50 HP máx, cura total y una placa extra",
-        cost = 2000,
-        color = 0xFFFF2A55.toInt()
-    ),
-    SPEED_FLUX(
-        title = "MANOS RÁPIDAS",
-        shortCode = "RÁP",
-        description = "+28% cadencia y recarga de Dash más rápida",
-        cost = 1500,
-        color = 0xFF39FF66.toInt()
-    ),
-    DOUBLE_PULSE(
-        title = "DOBLE IMPACTO",
-        shortCode = "2X",
-        description = "+1 proyectil por ráfaga y +35% daño",
-        cost = 2000,
-        color = 0xFFFFBB22.toInt()
-    ),
-    STAMIN_DRIVE(
-        title = "RESISTENCIA",
-        shortCode = "STM",
-        description = "+22% velocidad de nave y Dash extendido",
-        cost = 1500,
-        color = 0xFFFF7722.toInt()
-    )
+enum class PerkType(val title: String, val shortCode: String, val description: String, val cost: Int, val color: Int) {
+    JUGGER_CORE("Fortaleza","FOR","+50 HP",3000,0xFFFF6473.toInt()),
+    SPEED_FLUX("Manos rápidas","RÁP","+35 % velocidad de recarga",2500,0xFF65FF86.toInt()),
+    DOUBLE_PULSE("Doble impacto","2X","+20 % daño",4000,0xFFFFBB22.toInt()),
+    STAMIN_DRIVE("Resistencia","STM","+15 % velocidad",2500,0xFFFF7722.toInt()),
+    REVIVE("Última oportunidad","SOS","Una reanimación por partida",5000,0xFFFF6473.toInt()),
+    SCAVENGER("Carroñero","MUN","Doble munición al recoger",3000,0xFF65FF86.toInt()),
+    MEDIC("Médico","MED","Regenera 25 HP/s tras 4 s",2500,0xFF66CCFF.toInt()),
+    ARTIFICER("Artificiero","ART","+30 % radio de granada",3000,0xFFFFBB22.toInt())
 }

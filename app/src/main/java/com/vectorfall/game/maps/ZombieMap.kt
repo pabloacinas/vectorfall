@@ -94,7 +94,7 @@ enum class InteractableKind {
     PERK_MACHINE,
     WALL_WEAPON,
     LASER_TRAP,
-    TELEPORTER
+    TELEPORTER, SUPPLY, WORKBENCH
 }
 
 enum class BoxPhase {
@@ -221,6 +221,15 @@ class ZombieMapState {
             MapId.HYPERION_LABYRINTH -> buildHyperionLabyrinth()
             MapId.VECTOR_CATACOMBS -> buildVectorCatacombs()
         }
+        fun stations(x: Float, y: Float, northX: Float, northY: Float, zone: Int) {
+            interactables.add(MapInteractable(interactables.size, InteractableKind.SUPPLY, x, y, 46f, 0, 0, "SUMINISTROS"))
+            interactables.add(MapInteractable(interactables.size, InteractableKind.WORKBENCH, northX, northY, 46f, zone, 0, "ACCESORIOS"))
+        }
+        when (id) {
+            MapId.BUNKER_NEON -> stations(210f,960f,1550f,420f,1)
+            MapId.HYPERION_LABYRINTH -> stations(510f,790f,1470f,390f,1)
+            MapId.VECTOR_CATACOMBS -> stations(1800f,1310f,1800f,400f,3)
+        }
     }
 
     fun isZoneUnlocked(zoneId: Int): Boolean {
@@ -344,10 +353,7 @@ class ZombieMapState {
     fun findNearestAction(
         px: Float,
         py: Float,
-        essence: Int,
-        ownedPerks: BooleanArray,
-        activeWeaponPap: Boolean,
-        activeWeaponId: WeaponId
+        essence: Int
     ): NearbyAction? {
         var bestDist = 138f
         var best: NearbyAction? = null
@@ -369,7 +375,8 @@ class ZombieMapState {
             val dist = hypot(px - st.x, py - st.y)
             if (dist > st.radius + 76f || dist >= bestDist) continue
 
-            val action = describeStationAction(st, essence, ownedPerks, activeWeaponPap, activeWeaponId)
+            if (segmentHitsWallAxis(px, py, st.x, st.y, 0f) != 0) continue
+            val action = describeStationAction(st, essence)
             if (action != null) {
                 bestDist = dist
                 best = action
@@ -380,10 +387,7 @@ class ZombieMapState {
 
     private fun describeStationAction(
         st: MapInteractable,
-        essence: Int,
-        ownedPerks: BooleanArray,
-        activeWeaponPap: Boolean,
-        activeWeaponId: WeaponId
+        essence: Int
     ): NearbyAction.Station? {
         return when (st.kind) {
             InteractableKind.POWER_SWITCH -> {
@@ -401,7 +405,7 @@ class ZombieMapState {
                 when (st.boxPhase) {
                     BoxPhase.IDLE -> NearbyAction.Station(
                         station = st,
-                        label = "SUMINISTROS",
+                        label = "CAJÓN",
                         subLabel = "${st.cost} PTS • ARMA ALEATORIA",
                         cost = st.cost,
                         color = 0xFFFFB452.toInt(),
@@ -425,49 +429,12 @@ class ZombieMapState {
                     )
                 }
             }
-            InteractableKind.PACK_A_PUNCH -> {
-                if (st.requiresPower && !powerOn) {
-                    NearbyAction.Station(st, "BANCO DE ARMAS", "REQUIERE ENERGÍA", st.cost, 0xFFFF963F.toInt(), false)
-                } else if (activeWeaponPap) {
-                    NearbyAction.Station(st, "ARMA MEJORADA", "CAMBIA DE ARMA PARA MEJORAR", 0, 0xFFFF963F.toInt(), false)
-                } else {
-                    NearbyAction.Station(
-                        st,
-                        "BANCO DE ARMAS: ${activeWeaponId.papName}",
-                        "${st.cost} PTS • +85% DAÑO Y MEJORA",
-                        st.cost,
-                        0xFFCC44FF.toInt(),
-                        essence >= st.cost
-                    )
-                }
-            }
-            InteractableKind.PERK_MACHINE -> {
-                val perk = st.perkType ?: return null
-                if (ownedPerks[perk.ordinal]) {
-                    NearbyAction.Station(st, "${perk.title} ACTIVO", "YA EQUIPADO", 0, perk.color, false)
-                } else if (st.requiresPower && !powerOn) {
-                    NearbyAction.Station(st, perk.title, "REQUIERE ENERGÍA", perk.cost, perk.color, false)
-                } else {
-                    NearbyAction.Station(
-                        st,
-                        "COMPRAR ${perk.title}",
-                        "${perk.cost} PTS • ${perk.description}",
-                        perk.cost,
-                        perk.color,
-                        essence >= perk.cost
-                    )
-                }
-            }
-            InteractableKind.WALL_WEAPON -> {
-                val w = st.weaponId ?: return null
-                NearbyAction.Station(
-                    st,
-                    "COMPRAR ${w.displayName}",
-                    "${st.cost} PTS • ${w.category}",
-                    st.cost,
-                    w.color,
-                    essence >= st.cost
-                )
+            InteractableKind.SUPPLY, InteractableKind.WORKBENCH, InteractableKind.PERK_MACHINE,
+            InteractableKind.PACK_A_PUNCH, InteractableKind.WALL_WEAPON -> {
+                val powered = !st.requiresPower || powerOn
+                val name = if (st.perkType != null) "VENTAJAS" else st.label
+                NearbyAction.Station(st, name, if (powered) "VER CATÁLOGO" else "REQUIERE ENERGÍA",
+                    0, 0xFFFFB452.toInt(), powered)
             }
             InteractableKind.LASER_TRAP -> {
                 if (st.requiresPower && !powerOn) {
@@ -531,11 +498,11 @@ class ZombieMapState {
         walls.add(WallRect(2720f, 880f, 140f, 160f, isPillar = true))
 
         // Buyable Laser Doors
-        doors.add(DoorBarrier(0, 1260f, 360f, t, 240f, 750, 0, 1, "ARMERÍA NORTE"))
+        doors.add(DoorBarrier(0, 1260f, 360f, t, 240f, 1000, 0, 1, "ARMERÍA NORTE"))
         doors.add(DoorBarrier(1, 1260f, 1320f, t, 240f, 1000, 0, 2, "REACTOR PLASMA"))
-        doors.add(DoorBarrier(2, 1700f, 940f, 240f, t, 750, 1, 2, "COMPUERTA CENTRAL"))
-        doors.add(DoorBarrier(3, 2340f, 360f, t, 240f, 1250, 1, 3, "BÓVEDA NORTE"))
-        doors.add(DoorBarrier(4, 2340f, 1320f, t, 240f, 1250, 2, 3, "BÓVEDA SUR"))
+        doors.add(DoorBarrier(2, 1700f, 940f, 240f, t, 2000, 1, 2, "COMPUERTA CENTRAL"))
+        doors.add(DoorBarrier(3, 2340f, 360f, t, 240f, 2500, 1, 3, "BÓVEDA NORTE"))
+        doors.add(DoorBarrier(4, 2340f, 1320f, t, 240f, 2500, 2, 3, "BÓVEDA SUR"))
 
         // Interactables
         var id = 0
@@ -545,18 +512,18 @@ class ZombieMapState {
         interactables.add(MapInteractable(id++, InteractableKind.PERK_MACHINE, 1120f, 960f, 44f, 0, PerkType.SPEED_FLUX.cost, PerkType.SPEED_FLUX.title, requiresPower = false, perkType = PerkType.SPEED_FLUX))
 
         // Zone 1 (North Armory): Mystery Box, Jugger-Core Perk, Laser Trap on corridor
-        interactables.add(MapInteractable(id++, InteractableKind.MYSTERY_BOX, 1815f, 150f, 54f, 1, 950, "SUMINISTROS"))
+        interactables.add(MapInteractable(id++, InteractableKind.MYSTERY_BOX, 1815f, 150f, 54f, 1, 1250, "CAJÓN"))
         interactables.add(MapInteractable(id++, InteractableKind.PERK_MACHINE, 2200f, 180f, 44f, 1, PerkType.JUGGER_CORE.cost, PerkType.JUGGER_CORE.title, requiresPower = true, perkType = PerkType.JUGGER_CORE))
         interactables.add(
             MapInteractable(
-                id++, InteractableKind.LASER_TRAP, 1420f, 670f, 38f, 1, 500, "BARRERA ELÉCTRICA",
+                id++, InteractableKind.LASER_TRAP, 1420f, 670f, 38f, 1, 1000, "BARRERA ELÉCTRICA",
                 requiresPower = true,
                 trapX = 1280f, trapY = 340f, trapW = 240f, trapH = 280f
             )
         )
 
         // Zone 2 (South Reactor): Pack-a-Punch, Double-Pulse Perk, Wall Railgun
-        interactables.add(MapInteractable(id++, InteractableKind.PACK_A_PUNCH, 1815f, 1760f, 58f, 2, 3000, "BANCO DE ARMAS", requiresPower = true))
+        interactables.add(MapInteractable(id++, InteractableKind.PACK_A_PUNCH, 1815f, 1760f, 58f, 2, 5000, "BANCO DE ARMAS", requiresPower = true))
         interactables.add(MapInteractable(id++, InteractableKind.PERK_MACHINE, 1420f, 1760f, 44f, 2, PerkType.DOUBLE_PULSE.cost, PerkType.DOUBLE_PULSE.title, requiresPower = true, perkType = PerkType.DOUBLE_PULSE))
         interactables.add(MapInteractable(id++, InteractableKind.WALL_WEAPON, 2200f, 1140f, 42f, 2, WeaponId.HYPERION_RAILGUN.wallCost, "FUSIL ANTIMATERIAL", weaponId = WeaponId.HYPERION_RAILGUN))
 
@@ -565,7 +532,7 @@ class ZombieMapState {
         interactables.add(MapInteractable(id++, InteractableKind.PERK_MACHINE, 2980f, 240f, 44f, 3, PerkType.STAMIN_DRIVE.cost, PerkType.STAMIN_DRIVE.title, requiresPower = true, perkType = PerkType.STAMIN_DRIVE))
         interactables.add(
             MapInteractable(
-                id++, InteractableKind.LASER_TRAP, 2500f, 1220f, 38f, 3, 500, "PROTOTIPO TESLA",
+                id++, InteractableKind.LASER_TRAP, 2500f, 1220f, 38f, 3, 1000, "PROTOTIPO TESLA",
                 requiresPower = true,
                 trapX = 2360f, trapY = 1290f, trapW = 260f, trapH = 300f
             )
@@ -627,12 +594,12 @@ class ZombieMapState {
         walls.add(WallRect(2820f, 1390f, 130f, 110f, isPillar = true))
 
         // Doors
-        doors.add(DoorBarrier(0, 1020f, 220f, t, 220f, 750, 0, 1, "PASARELA NORTE"))
-        doors.add(DoorBarrier(1, 1020f, 1600f, t, 220f, 750, 0, 2, "PASARELA SUR"))
-        doors.add(DoorBarrier(2, 1560f, 620f, 280f, t, 1250, 1, 3, "NÚCLEO CENTRAL"))
-        doors.add(DoorBarrier(3, 1560f, 1380f, 280f, t, 1250, 2, 3, "NÚCLEO SUR"))
-        doors.add(DoorBarrier(4, 2340f, 220f, t, 220f, 1000, 1, 4, "TURBINA NORTE"))
-        doors.add(DoorBarrier(5, 2340f, 1600f, t, 220f, 1000, 2, 4, "TURBINA SUR"))
+        doors.add(DoorBarrier(0, 1020f, 220f, t, 220f, 1000, 0, 1, "PASARELA NORTE"))
+        doors.add(DoorBarrier(1, 1020f, 1600f, t, 220f, 1000, 0, 2, "PASARELA SUR"))
+        doors.add(DoorBarrier(2, 1560f, 620f, 280f, t, 2500, 1, 3, "NÚCLEO CENTRAL"))
+        doors.add(DoorBarrier(3, 1560f, 1380f, 280f, t, 2500, 2, 3, "NÚCLEO SUR"))
+        doors.add(DoorBarrier(4, 2340f, 220f, t, 220f, 2250, 1, 4, "TURBINA NORTE"))
+        doors.add(DoorBarrier(5, 2340f, 1600f, t, 220f, 2250, 2, 4, "TURBINA SUR"))
 
         var id = 0
         // Zone 0: Spawn
@@ -640,7 +607,7 @@ class ZombieMapState {
         interactables.add(MapInteractable(id++, InteractableKind.PERK_MACHINE, 860f, 1020f, 44f, 0, PerkType.STAMIN_DRIVE.cost, PerkType.STAMIN_DRIVE.title, requiresPower = false, perkType = PerkType.STAMIN_DRIVE))
 
         // Zone 1: North
-        interactables.add(MapInteractable(id++, InteractableKind.MYSTERY_BOX, 1700f, 150f, 54f, 1, 950, "SUMINISTROS"))
+        interactables.add(MapInteractable(id++, InteractableKind.MYSTERY_BOX, 1700f, 150f, 54f, 1, 1250, "CAJÓN"))
         interactables.add(MapInteractable(id++, InteractableKind.WALL_WEAPON, 1240f, 160f, 42f, 1, WeaponId.FRACTAL_SHOTGUN.wallCost, "ESCOPETA R-12", weaponId = WeaponId.FRACTAL_SHOTGUN))
 
         // Zone 2: South
@@ -648,7 +615,7 @@ class ZombieMapState {
         interactables.add(MapInteractable(id++, InteractableKind.WALL_WEAPON, 2140f, 1870f, 42f, 2, WeaponId.PLASMA_LAUNCHER.wallCost, "LANZAGRANADAS M-6", weaponId = WeaponId.PLASMA_LAUNCHER))
 
         // Zone 3: Central Core (Pack-a-Punch + Double-Pulse + Teleporter back to West!)
-        interactables.add(MapInteractable(id++, InteractableKind.PACK_A_PUNCH, 1230f, 1020f, 58f, 3, 3000, "BANCO DE ARMAS", requiresPower = true))
+        interactables.add(MapInteractable(id++, InteractableKind.PACK_A_PUNCH, 1230f, 1020f, 58f, 3, 5000, "BANCO DE ARMAS", requiresPower = true))
         interactables.add(MapInteractable(id++, InteractableKind.PERK_MACHINE, 2160f, 1020f, 44f, 3, PerkType.DOUBLE_PULSE.cost, PerkType.DOUBLE_PULSE.title, requiresPower = true, perkType = PerkType.DOUBLE_PULSE))
         interactables.add(
             MapInteractable(
@@ -662,7 +629,7 @@ class ZombieMapState {
         interactables.add(MapInteractable(id++, InteractableKind.PERK_MACHINE, 2560f, 1020f, 44f, 4, PerkType.SPEED_FLUX.cost, PerkType.SPEED_FLUX.title, requiresPower = true, perkType = PerkType.SPEED_FLUX))
         interactables.add(
             MapInteractable(
-                id++, InteractableKind.LASER_TRAP, 2520f, 470f, 38f, 4, 500, "BARRERA TESLA",
+                id++, InteractableKind.LASER_TRAP, 2520f, 470f, 38f, 4, 1000, "BARRERA TESLA",
                 requiresPower = true, trapX = 2380f, trapY = 180f, trapW = 280f, trapH = 300f
             )
         )
@@ -745,17 +712,17 @@ class ZombieMapState {
         interactables.add(MapInteractable(id++, InteractableKind.PERK_MACHINE, 240f, 260f, 44f, 1, PerkType.JUGGER_CORE.cost, PerkType.JUGGER_CORE.title, requiresPower = true, perkType = PerkType.JUGGER_CORE))
         interactables.add(
             MapInteractable(
-                id++, InteractableKind.LASER_TRAP, 980f, 820f, 38f, 1, 500, "ARCO ABISAL",
+                id++, InteractableKind.LASER_TRAP, 980f, 820f, 38f, 1, 1000, "ARCO ABISAL",
                 requiresPower = true, trapX = 880f, trapY = 930f, trapW = 260f, trapH = 300f
             )
         )
 
         // Zone 2: East Wing (Mystery Box + Speed-Flux + Trap)
-        interactables.add(MapInteractable(id++, InteractableKind.MYSTERY_BOX, 3400f, 1080f, 54f, 2, 950, "SUMINISTROS"))
+        interactables.add(MapInteractable(id++, InteractableKind.MYSTERY_BOX, 3400f, 1080f, 54f, 2, 1250, "CAJÓN"))
         interactables.add(MapInteractable(id++, InteractableKind.PERK_MACHINE, 3340f, 1900f, 44f, 2, PerkType.SPEED_FLUX.cost, PerkType.SPEED_FLUX.title, requiresPower = true, perkType = PerkType.SPEED_FLUX))
         interactables.add(
             MapInteractable(
-                id++, InteractableKind.LASER_TRAP, 2600f, 820f, 38f, 2, 500, "TRAMPA CARMESÍ",
+                id++, InteractableKind.LASER_TRAP, 2600f, 820f, 38f, 2, 1000, "TRAMPA CARMESÍ",
                 requiresPower = true, trapX = 2460f, trapY = 930f, trapW = 260f, trapH = 300f
             )
         )
@@ -766,7 +733,7 @@ class ZombieMapState {
         interactables.add(MapInteractable(id++, InteractableKind.WALL_WEAPON, 1800f, 140f, 42f, 3, WeaponId.HYPERION_RAILGUN.wallCost, "FUSIL ANTIMATERIAL", weaponId = WeaponId.HYPERION_RAILGUN))
 
         // Zone 4: South Forge (Pack-a-Punch + Teleporter back to Crypt + Plasma Launcher)
-        interactables.add(MapInteractable(id++, InteractableKind.PACK_A_PUNCH, 1800f, 1960f, 58f, 4, 3000, "BANCO DE ARMAS", requiresPower = true))
+        interactables.add(MapInteractable(id++, InteractableKind.PACK_A_PUNCH, 1800f, 1960f, 58f, 4, 5000, "BANCO DE ARMAS", requiresPower = true))
         interactables.add(MapInteractable(id++, InteractableKind.WALL_WEAPON, 1360f, 1960f, 42f, 4, WeaponId.PLASMA_LAUNCHER.wallCost, "LANZAGRANADAS M-6", weaponId = WeaponId.PLASMA_LAUNCHER))
         interactables.add(
             MapInteractable(
