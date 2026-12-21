@@ -66,3 +66,31 @@ jobs:
           path: app/build/test-results/testDebugUnitTest/*.xml
           if-no-files-found: ignore
           retention-days: 14
+
+  publish-apk:
+    name: Publish latest APK
+    needs: build
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Publish verified APK in GitHub Releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --name vectorfall-debug --dir "$RUNNER_TEMP/vectorfall"
+          apk="$RUNNER_TEMP/vectorfall/app-debug.apk"
+          test -s "$apk"
+          mv "$apk" "$RUNNER_TEMP/vectorfall/VECTORFALL.apk"
+          tag="android-debug-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          gh release create "$tag" "$RUNNER_TEMP/vectorfall/VECTORFALL.apk" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "VECTORFALL · Android debug #$GITHUB_RUN_NUMBER" \
+            --notes "APK de pruebas de main, con tests y firma verificados. [Build de GitHub Actions]($run_url). No es una versión de Play Store."
