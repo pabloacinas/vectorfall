@@ -1,7 +1,7 @@
 package com.vectorfall.game.input
 
 /**
- * Unified frame input combining touch twin-sticks and hardware gamepad.
+ * Unified frame input combining touch twin-sticks, Zombies action buttons, and hardware gamepad.
  */
 class InputState {
     var moveX: Float = 0f
@@ -14,6 +14,8 @@ class InputState {
     var dashRequested: Boolean = false
     var bombRequested: Boolean = false
     var pauseRequested: Boolean = false
+    var interactRequested: Boolean = false
+    var swapWeaponRequested: Boolean = false
 
     // UI tap/navigation events
     var uiTapPending: Boolean = false
@@ -29,6 +31,8 @@ class InputState {
         dashRequested = false
         bombRequested = false
         pauseRequested = false
+        interactRequested = false
+        swapWeaponRequested = false
         uiTapPending = false
         uiNavDir = 0
         uiConfirm = false

@@ -9,7 +9,7 @@ import kotlin.math.hypot
 
 /**
  * Hardware gamepad support (Xbox, DualSense, 8BitDo, Backbone, etc.).
- * Supports dual analog sticks with radial deadzone, triggers, Dash, Bomb, Pause, and menu navigation.
+ * Supports dual analog sticks with radial deadzone, triggers, Dash, Bomb, Interact (X), Swap Weapon (Y), Pause, and menu navigation.
  */
 class GamepadController {
     var deadzone: Float = GameConfig.DEFAULT_DEADZONE
@@ -65,7 +65,6 @@ class GamepadController {
             if (l2 > 0.55f && !l2WasDown) out.dashRequested = true
             if (r2 > 0.55f && !r2WasDown) out.bombRequested = true
         } else {
-            // Hat / D-pad axis navigation in menus
             val hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X)
             val navAxis = if (abs(hatX) > 0.5f) hatX else leftX
             if (abs(navAxis) > 0.6f && !dpadNavCooldown) {
@@ -96,10 +95,19 @@ class GamepadController {
                     true
                 }
                 KeyEvent.KEYCODE_BUTTON_L1,
-                KeyEvent.KEYCODE_BUTTON_B,
-                KeyEvent.KEYCODE_BUTTON_X,
-                KeyEvent.KEYCODE_E -> {
+                KeyEvent.KEYCODE_BUTTON_B -> {
                     out.bombRequested = true
+                    true
+                }
+                KeyEvent.KEYCODE_BUTTON_X,
+                KeyEvent.KEYCODE_E,
+                KeyEvent.KEYCODE_F -> {
+                    out.interactRequested = true
+                    true
+                }
+                KeyEvent.KEYCODE_BUTTON_Y,
+                KeyEvent.KEYCODE_Q -> {
+                    out.swapWeaponRequested = true
                     true
                 }
                 KeyEvent.KEYCODE_BUTTON_START,

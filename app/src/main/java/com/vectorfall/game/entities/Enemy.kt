@@ -10,18 +10,21 @@ enum class EnemyType(
     val scoreValue: Int,
     val cost: Int
 ) {
-    CHASER("Perseguidor", 32f, 235f, 19f, 100, 1),
-    WANDERER("Errante", 40f, 195f, 22f, 120, 1),
-    SPLITTER("Divisor", 54f, 175f, 25f, 180, 2),
-    CHARGER("Cargador", 58f, 180f, 22f, 210, 2),
-    ORBITER("Orbitador", 78f, 205f, 25f, 260, 3),
-    BOMBER("Minero", 68f, 145f, 24f, 240, 3),
+    CHASER("Zombi Vector", 34f, 235f, 19f, 100, 1),
+    WANDERER("Errante Tóxico", 42f, 195f, 22f, 120, 1),
+    SPLITTER("Divisor Parásito", 56f, 175f, 25f, 180, 2),
+    CHARGER("Sabueso Láser", 58f, 190f, 22f, 210, 2),
+    ORBITER("Centinela Escudo", 80f, 205f, 25f, 260, 3),
+    BOMBER("Necro-Minero", 70f, 150f, 24f, 240, 3),
     MINI_CHASER("Fragmento", 18f, 305f, 13f, 60, 0),
-    BOSS("ARCONTE VECTORIAL", 1450f, 130f, 64f, 2500, 0)
+    BOSS("ARCONTE VECTORIAL", 1550f, 135f, 62f, 2500, 0),
+    BRUTE("Bruto Blindado", 260f, 125f, 34f, 450, 5),
+    PHANTOM("Espectro Fase", 66f, 245f, 20f, 300, 4)
 }
 
 /**
- * Pooled enemy entity supporting all 6 arcade archetypes, split fragments, and Bosses.
+ * Pooled enemy entity supporting all arcade/Zombies archetypes, split fragments,
+ * armored Brutes, teleporting Phantoms, and multi-variant Bosses.
  */
 class Enemy {
     var type: EnemyType = EnemyType.CHASER
@@ -44,8 +47,21 @@ class Enemy {
     var orbitDir: Float = 1f
     var isCharging: Boolean = false
     var isTelegraphing: Boolean = false
+    var bossVariant: Int = 0
+    var steerSign: Float = 1f
+    var wallStuckTimer: Float = 0f
+    var phaseBlinkAlpha: Float = 1f
+    var isHellhound: Boolean = false
 
-    fun init(type: EnemyType, x: Float, y: Float, hpScale: Float, speedScale: Float) {
+    fun init(
+        type: EnemyType,
+        x: Float,
+        y: Float,
+        hpScale: Float,
+        speedScale: Float,
+        bossVariant: Int = 0,
+        hellhound: Boolean = false
+    ) {
         this.type = type
         pos.set(x, y)
         vel.set(0f, 0f)
@@ -57,13 +73,24 @@ class Enemy {
         scoreValue = type.scoreValue
         age = 0f
         hitFlash = 0f
-        aiTimer = 0.8f
+        aiTimer = if (type == EnemyType.PHANTOM) 2.2f else 0.8f
         aiPhase = 0
         targetAngle = 0f
         shieldAngle = 0f
         orbitDir = if ((x.toInt() + y.toInt()) % 2 == 0) 1f else -1f
+        steerSign = orbitDir
         isCharging = false
         isTelegraphing = false
+        this.bossVariant = bossVariant
+        wallStuckTimer = 0f
+        phaseBlinkAlpha = 1f
+        isHellhound = hellhound
+    }
+
+    fun bossTitle(): String = when (bossVariant % 3) {
+        0 -> "ARCONTE VECTORIAL"
+        1 -> "COLOSO NECRO-NÚCLEO"
+        else -> "LEVIATÁN ABISAL"
     }
 }
 
@@ -74,4 +101,6 @@ class SpawnPortal {
     var duration: Float = 0.75f
     var hpScale: Float = 1f
     var speedScale: Float = 1f
+    var bossVariant: Int = 0
+    var isHellhound: Boolean = false
 }
