@@ -32,6 +32,8 @@ En Windows puedes usar Android Studio para instalar los componentes y `.\gradlew
 
 ## Compilar sin PC
 
-En [Actions → Android debug](https://github.com/pabloacinas/vectorfall/actions/workflows/android.yml) se ejecutan los tests y el build al subir cambios a `main` y al abrir o actualizar un PR. También puedes pulsar **Run workflow** en esa página desde el navegador. Si termina correctamente, abre la ejecución y descarga `vectorfall-debug` en **Artifacts**. GitHub lo descarga como ZIP; dentro está `app-debug.apk`.
+**[Descargar el último APK de main](https://github.com/pabloacinas/vectorfall/releases/latest/download/VECTORFALL.apk)**. GitHub Actions publica `VECTORFALL.apk` en Releases tras pasar los tests y verificar la firma y la alineación. Las compilaciones de PR no actualizan ese enlace. El repositorio es privado: debes iniciar sesión con una cuenta que tenga acceso.
+
+En [Actions → Android debug](https://github.com/pabloacinas/vectorfall/actions/workflows/android.yml) se ejecutan los tests y el build al subir cambios a `main` y al abrir o actualizar un PR. También puedes pulsar **Run workflow** en esa página desde el navegador. Para descargar el APK de una ejecución concreta, ábrela y descarga `vectorfall-debug` en **Artifacts**. GitHub lo descarga como ZIP; dentro está `app-debug.apk`.
 
 Para trabajar con una IA, comparte acceso a este repositorio y pídele que lea `AGENTS.md` y esta guía. Usa el mismo commit base para comparar asistentes. Una herramienta con solo lectura puede revisar el código y los resultados de Actions; necesita permisos de escritura si quieres que suba una rama o abra un PR.
