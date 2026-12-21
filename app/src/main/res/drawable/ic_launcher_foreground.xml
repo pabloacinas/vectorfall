@@ -1,31 +1,8 @@
-<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <!-- Outer magenta diamond glow -->
-    <path
-        android:strokeColor="#55FF2A85"
-        android:strokeWidth="7"
-        android:strokeLineJoin="round"
-        android:pathData="M54,22 L84,54 L54,86 L24,54 Z" />
-    <path
-        android:strokeColor="#FF2A85"
-        android:strokeWidth="2.5"
-        android:strokeLineJoin="round"
-        android:pathData="M54,22 L84,54 L54,86 L24,54 Z" />
-    <!-- Inner cyan vector ship / V-arrow -->
-    <path
-        android:strokeColor="#6600F0FF"
-        android:strokeWidth="8"
-        android:strokeLineJoin="round"
-        android:strokeLineCap="round"
-        android:pathData="M37,42 L54,74 L71,42 L54,51 Z" />
-    <path
-        android:fillColor="#00F0FF"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="1.8"
-        android:strokeLineJoin="round"
-        android:pathData="M37,42 L54,74 L71,42 L54,51 Z" />
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#D3CEAD" android:pathData="M30,54 Q30,31 54,30 Q78,31 78,54 L81,58 L27,58 Z"/>
+    <path android:fillColor="#22281E" android:pathData="M50,30h8v23h-8z M32,49h44v5h-44z"/>
+    <path android:fillColor="#FFA839" android:pathData="M32,61L51,63L48,70L36,68Z M76,61L57,63L60,70L72,68Z"/>
+    <path android:fillColor="#DFD7B5" android:pathData="M40,72L54,68L68,72L61,80H47Z"/>
+    <path android:fillColor="#202321" android:pathData="M49,72h3v9h-3z M56,72h3v9h-3z"/>
 </vector>

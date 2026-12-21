@@ -23,9 +23,9 @@ enum class WeaponId(
     val isWonderWeapon: Boolean = false
 ) {
     PULSE_PISTOL(
-        displayName = "PULSO MK-I",
-        papName = "SOLARIS OMEGA",
-        category = "PISTOLA PLASMA",
+        displayName = "PISTOLA P-9",
+        papName = "EJECUTORA",
+        category = "PISTOLA",
         baseFireInterval = 0.145f,
         baseDamage = 20f,
         projectileSpeed = 1220f,
@@ -35,16 +35,16 @@ enum class WeaponId(
         explosionRadius = 0f,
         chainTargets = 0,
         bulletRadius = 7f,
-        color = 0xFF00F0FF.toInt(),
-        papColor = 0xFFFFD500.toInt(),
+        color = 0xFFE7E2D3.toInt(),
+        papColor = 0xFFFFB452.toInt(),
         wallCost = 500,
         boxWeight = 6,
         shootPitch = 1.0f
     ),
     VORTEX_SMG(
-        displayName = "SUBFUSIL VORTEX",
-        papName = "TEMPESTAD VECTOR",
-        category = "SUBFUSIL RAPID",
+        displayName = "SUBFUSIL K-45",
+        papName = "TORMENTA",
+        category = "SUBFUSIL",
         baseFireInterval = 0.072f,
         baseDamage = 15f,
         projectileSpeed = 1320f,
@@ -61,8 +61,8 @@ enum class WeaponId(
         shootPitch = 1.24f
     ),
     FRACTAL_SHOTGUN(
-        displayName = "ESCOPETA FRACTAL",
-        papName = "NOVA DISRUPTOR",
+        displayName = "ESCOPETA R-12",
+        papName = "TRITURADORA",
         category = "ESCOPETA CERCANA",
         baseFireInterval = 0.44f,
         baseDamage = 24f,
@@ -80,8 +80,8 @@ enum class WeaponId(
         shootPitch = 0.72f
     ),
     HYPERION_RAILGUN(
-        displayName = "CAÑÓN RAILGUN",
-        papName = "LANZA HYPERION",
+        displayName = "FUSIL ANTIMATERIAL",
+        papName = "PERFORADOR",
         category = "RIFLE PERFORANTE",
         baseFireInterval = 0.52f,
         baseDamage = 105f,
@@ -99,8 +99,8 @@ enum class WeaponId(
         shootPitch = 0.65f
     ),
     PLASMA_LAUNCHER(
-        displayName = "LANZAPLASMA",
-        papName = "SUPERCOLAPSO",
+        displayName = "LANZAGRANADAS M-6",
+        papName = "ARTILLERÍA",
         category = "EXPLOSIVO AOE",
         baseFireInterval = 0.62f,
         baseDamage = 78f,
@@ -118,9 +118,9 @@ enum class WeaponId(
         shootPitch = 0.58f
     ),
     TESLA_ARC(
-        displayName = "ARCO TESLA",
-        papName = "WUNDERWAFFE-V",
-        category = "ARMA MARAVILLA",
+        displayName = "PROTOTIPO TESLA",
+        papName = "TORMENTA ELÉCTRICA",
+        category = "EXPERIMENTAL",
         baseFireInterval = 0.42f,
         baseDamage = 64f,
         projectileSpeed = 1480f,
@@ -138,9 +138,9 @@ enum class WeaponId(
         isWonderWeapon = true
     ),
     RAY_VECTOR(
-        displayName = "RAY-VECTOR X",
-        papName = "RAY-VECTOR MK-II",
-        category = "ARMA MARAVILLA",
+        displayName = "PROYECTOR EXPERIMENTAL",
+        papName = "REACTOR OMEGA",
+        category = "EXPERIMENTAL",
         baseFireInterval = 0.27f,
         baseDamage = 76f,
         projectileSpeed = 1350f,
@@ -150,7 +150,7 @@ enum class WeaponId(
         explosionRadius = 110f,
         chainTargets = 0,
         bulletRadius = 9.5f,
-        color = 0xFF39FF14.toInt(),
+        color = 0xFFB7CA5A.toInt(),
         papColor = 0xFFFF2266.toInt(),
         wallCost = 3500,
         boxWeight = 9,
@@ -196,28 +196,28 @@ enum class PerkType(
     val color: Int
 ) {
     JUGGER_CORE(
-        title = "JUGGER-CORE",
-        shortCode = "JUG",
-        description = "+2 Vidas máx, cura total y +1 Escudo máx",
+        title = "FORTALEZA",
+        shortCode = "FOR",
+        description = "+50 HP máx, cura total y una placa extra",
         cost = 2000,
         color = 0xFFFF2A55.toInt()
     ),
     SPEED_FLUX(
-        title = "SPEED-FLUX",
-        shortCode = "SPD",
+        title = "MANOS RÁPIDAS",
+        shortCode = "RÁP",
         description = "+28% cadencia y recarga de Dash más rápida",
         cost = 1500,
         color = 0xFF39FF66.toInt()
     ),
     DOUBLE_PULSE(
-        title = "DOUBLE-PULSE",
+        title = "DOBLE IMPACTO",
         shortCode = "2X",
         description = "+1 proyectil por ráfaga y +35% daño",
         cost = 2000,
         color = 0xFFFFBB22.toInt()
     ),
     STAMIN_DRIVE(
-        title = "STAMIN-DRIVE",
+        title = "RESISTENCIA",
         shortCode = "STM",
         description = "+22% velocidad de nave y Dash extendido",
         cost = 1500,

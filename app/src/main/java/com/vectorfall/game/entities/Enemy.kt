@@ -10,16 +10,16 @@ enum class EnemyType(
     val scoreValue: Int,
     val cost: Int
 ) {
-    CHASER("Zombi Vector", 34f, 235f, 19f, 100, 1),
-    WANDERER("Errante Tóxico", 42f, 195f, 22f, 120, 1),
-    SPLITTER("Divisor Parásito", 56f, 175f, 25f, 180, 2),
-    CHARGER("Sabueso Láser", 58f, 190f, 22f, 210, 2),
-    ORBITER("Centinela Escudo", 80f, 205f, 25f, 260, 3),
-    BOMBER("Necro-Minero", 70f, 150f, 24f, 240, 3),
-    MINI_CHASER("Fragmento", 18f, 305f, 13f, 60, 0),
-    BOSS("ARCONTE VECTORIAL", 1550f, 135f, 62f, 2500, 0),
-    BRUTE("Bruto Blindado", 260f, 125f, 34f, 450, 5),
-    PHANTOM("Espectro Fase", 66f, 245f, 20f, 300, 4)
+    CHASER("Infectado", 34f, 235f, 19f, 100, 1),
+    WANDERER("Contaminado", 42f, 195f, 22f, 120, 1),
+    SPLITTER("Incubador", 56f, 175f, 25f, 180, 2),
+    CHARGER("Sabueso infectado", 58f, 190f, 22f, 210, 2),
+    ORBITER("Antidisturbios", 80f, 205f, 25f, 260, 3),
+    BOMBER("Demolicionista", 70f, 150f, 24f, 240, 3),
+    MINI_CHASER("Parásito", 18f, 305f, 13f, 60, 0),
+    BOSS("EL VERDUGO", 1550f, 135f, 62f, 2500, 0),
+    BRUTE("Coloso", 260f, 125f, 34f, 450, 5),
+    PHANTOM("Acechador", 66f, 245f, 20f, 300, 4)
 }
 
 /**
@@ -38,6 +38,8 @@ class Enemy {
     var scoreValue: Int = 100
 
     // State timers & AI fields
+    var recovery = 0f
+    var facing = 0f
     var age: Float = 0f
     var hitFlash: Float = 0f
     var aiTimer: Float = 0f
@@ -51,6 +53,8 @@ class Enemy {
     var steerSign: Float = 1f
     var wallStuckTimer: Float = 0f
     var phaseBlinkAlpha: Float = 1f
+    var elite = false
+    var flank = 0f
     var isHellhound: Boolean = false
 
     fun init(
@@ -63,6 +67,10 @@ class Enemy {
         hellhound: Boolean = false
     ) {
         this.type = type
+        elite = false
+        flank = 0f
+        recovery = 0f
+        facing = 0f
         pos.set(x, y)
         vel.set(0f, 0f)
         angle = 0f
@@ -87,10 +95,23 @@ class Enemy {
         isHellhound = hellhound
     }
 
+    val spriteRow: Int get() = when (type) {
+            EnemyType.CHASER -> if (isHellhound) 5 else 2
+            EnemyType.WANDERER -> 3
+            EnemyType.SPLITTER -> 4
+            EnemyType.CHARGER -> 5
+            EnemyType.ORBITER -> 6
+            EnemyType.BOMBER -> 7
+            EnemyType.BRUTE -> 8
+            EnemyType.PHANTOM -> 9
+            EnemyType.BOSS -> 10 + bossVariant
+            EnemyType.MINI_CHASER -> 13
+        }
+
     fun bossTitle(): String = when (bossVariant % 3) {
-        0 -> "ARCONTE VECTORIAL"
-        1 -> "COLOSO NECRO-NÚCLEO"
-        else -> "LEVIATÁN ABISAL"
+        0 -> "EL VERDUGO"
+        1 -> "EL PORTADOR"
+        else -> "EL CORONEL"
     }
 }
 
@@ -102,5 +123,7 @@ class SpawnPortal {
     var hpScale: Float = 1f
     var speedScale: Float = 1f
     var bossVariant: Int = 0
+    var elite = false
+    var flank = 0f
     var isHellhound: Boolean = false
 }

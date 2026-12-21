@@ -10,6 +10,8 @@ data class GameSettings(
     var musicMuted: Boolean = false,
     var sfxMuted: Boolean = false,
     var vibrationEnabled: Boolean = true,
+    var quality: Int = 2,
+    var blood: Boolean = true,
     var screenShakeEnabled: Boolean = true,
     var gamepadDeadzone: Float = GameConfig.DEFAULT_DEADZONE
 )
@@ -43,6 +45,8 @@ class PersistenceManager(context: Context) {
         musicMuted = prefs.getBoolean("music_muted", false),
         sfxMuted = prefs.getBoolean("sfx_muted", false),
         vibrationEnabled = prefs.getBoolean("vibration", true),
+        quality = prefs.getInt("quality", 2).coerceIn(0, 2),
+        blood = prefs.getBoolean("blood", true),
         screenShakeEnabled = prefs.getBoolean("screen_shake", true),
         gamepadDeadzone = prefs.getFloat("deadzone", GameConfig.DEFAULT_DEADZONE).coerceIn(0.05f, 0.35f)
     )
@@ -54,6 +58,8 @@ class PersistenceManager(context: Context) {
             .putBoolean("music_muted", s.musicMuted)
             .putBoolean("sfx_muted", s.sfxMuted)
             .putBoolean("vibration", s.vibrationEnabled)
+            .putInt("quality", s.quality)
+            .putBoolean("blood", s.blood)
             .putBoolean("screen_shake", s.screenShakeEnabled)
             .putFloat("deadzone", s.gamepadDeadzone)
             .apply()
