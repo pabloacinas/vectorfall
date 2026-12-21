@@ -11,6 +11,10 @@ class Projectile {
     var life: Float = 1.5f
     var pierceLeft: Int = 0
     var ricochetLeft: Int = 0
+    var explosionRadius: Float = 0f
+    var chainTargets: Int = 0
+    var isWonder: Boolean = false
+    var isPackAPunched: Boolean = false
     var color: Int = 0xFF00F0FF.toInt()
     var isEnemy: Boolean = false
 
@@ -19,7 +23,11 @@ class Projectile {
         vx: Float, vy: Float,
         radius: Float, damage: Float, life: Float,
         color: Int, isEnemy: Boolean,
-        pierce: Int = 0, ricochet: Int = 0
+        pierce: Int = 0, ricochet: Int = 0,
+        explosionRadius: Float = 0f,
+        chainTargets: Int = 0,
+        isWonder: Boolean = false,
+        isPackAPunched: Boolean = false
     ) {
         pos.set(x, y)
         prevPos.set(x, y)
@@ -31,5 +39,9 @@ class Projectile {
         this.isEnemy = isEnemy
         this.pierceLeft = pierce
         this.ricochetLeft = ricochet
+        this.explosionRadius = explosionRadius
+        this.chainTargets = chainTargets
+        this.isWonder = isWonder
+        this.isPackAPunched = isPackAPunched
     }
 }

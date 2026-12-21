@@ -6,12 +6,15 @@ enum class ParticleKind {
     SPARK,
     RING,
     SHARD,
-    GHOST
+    GHOST,
+    LIGHTNING
 }
 
 class Particle {
     val pos = Vec2()
     val vel = Vec2()
+    var endX: Float = 0f
+    var endY: Float = 0f
     var kind: ParticleKind = ParticleKind.SPARK
     var color: Int = 0xFFFFFFFF.toInt()
     var life: Float = 0.4f
@@ -70,6 +73,20 @@ class Particle {
         this.size = size
         this.endSize = size
         this.angle = angle
+        this.drag = 1f
+    }
+
+    fun initLightning(x1: Float, y1: Float, x2: Float, y2: Float, color: Int, life: Float = 0.24f, width: Float = 4.5f) {
+        pos.set(x1, y1)
+        vel.set(0f, 0f)
+        endX = x2
+        endY = y2
+        kind = ParticleKind.LIGHTNING
+        this.color = color
+        this.life = life
+        this.maxLife = life
+        this.size = width
+        this.endSize = 1f
         this.drag = 1f
     }
 }

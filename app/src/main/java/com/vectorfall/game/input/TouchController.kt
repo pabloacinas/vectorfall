@@ -5,7 +5,7 @@ import android.view.MotionEvent
 import kotlin.math.hypot
 
 /**
- * Multi-touch virtual twin-stick controller + ergonomic Dash / Bomb / Pause buttons.
+ * Multi-touch virtual twin-stick controller + ergonomic Dash / Bomb / Swap / Contextual Interact / Pause buttons.
  * Floating sticks appear where the player touches on the left/right halves.
  */
 class TouchController {
@@ -35,23 +35,30 @@ class TouchController {
     val dashBtnRect = RectF()
     val bombBtnRect = RectF()
     val pauseBtnRect = RectF()
+    val swapWeaponBtnRect = RectF()
+    val interactBtnRect = RectF()
+
+    @Volatile var interactVisible: Boolean = false
+    @Volatile var swapVisible: Boolean = false
 
     var dashPressedVisual: Boolean = false
     var bombPressedVisual: Boolean = false
+    var swapPressedVisual: Boolean = false
+    var interactPressedVisual: Boolean = false
 
     fun resize(w: Float, h: Float) {
         screenW = w
         screenH = h
         stickRadius = (h * 0.125f).coerceIn(85f, 150f)
 
-        val btnSize = (h * 0.135f).coerceIn(88f, 148f)
-        val margin = (h * 0.04f).coerceIn(22f, 48f)
+        val btnSize = (h * 0.132f).coerceIn(86f, 144f)
+        val margin = (h * 0.038f).coerceIn(22f, 46f)
 
         // Pause top-right
-        val pauseSize = (h * 0.095f).coerceIn(64f, 108f)
+        val pauseSize = (h * 0.092f).coerceIn(62f, 104f)
         pauseBtnRect.set(w - margin - pauseSize, margin, w - margin, margin + pauseSize)
 
-        // Dash bottom-right-inner, Bomb above-right
+        // Dash bottom-right, Bomb above Dash
         dashBtnRect.set(
             w - margin - btnSize,
             h - margin - btnSize,
@@ -60,9 +67,29 @@ class TouchController {
         )
         bombBtnRect.set(
             w - margin - btnSize,
-            h - margin * 1.6f - btnSize * 2f,
+            h - margin * 1.55f - btnSize * 2f,
             w - margin,
-            h - margin * 1.6f - btnSize
+            h - margin * 1.55f - btnSize
+        )
+
+        // Compact weapon swap pill to the left of Dash
+        val swapW = (h * 0.23f).coerceIn(145f, 240f)
+        val swapH = (h * 0.095f).coerceIn(62f, 102f)
+        swapWeaponBtnRect.set(
+            dashBtnRect.left - margin * 0.7f - swapW,
+            h - margin - swapH,
+            dashBtnRect.left - margin * 0.7f,
+            h - margin
+        )
+
+        // Contextual Zombies Interact pill (bottom-center) — only active near doors/stations
+        val intW = (w * 0.27f).coerceIn(280f, 520f)
+        val intH = (h * 0.115f).coerceIn(74f, 120f)
+        interactBtnRect.set(
+            w * 0.5f - intW * 0.5f,
+            h - margin - intH,
+            w * 0.5f + intW * 0.5f,
+            h - margin
         )
     }
 
@@ -75,6 +102,8 @@ class TouchController {
         rightAxisY = 0f
         dashPressedVisual = false
         bombPressedVisual = false
+        swapPressedVisual = false
+        interactPressedVisual = false
     }
 
     fun onTouchEvent(event: MotionEvent, isPlaying: Boolean, out: InputState): Boolean {
@@ -102,6 +131,11 @@ class TouchController {
                     out.pauseRequested = true
                     return true
                 }
+                if (interactVisible && interactBtnRect.contains(x, y)) {
+                    out.interactRequested = true
+                    interactPressedVisual = true
+                    return true
+                }
                 if (dashBtnRect.contains(x, y)) {
                     out.dashRequested = true
                     dashPressedVisual = true
@@ -110,6 +144,11 @@ class TouchController {
                 if (bombBtnRect.contains(x, y)) {
                     out.bombRequested = true
                     bombPressedVisual = true
+                    return true
+                }
+                if (swapVisible && swapWeaponBtnRect.contains(x, y)) {
+                    out.swapWeaponRequested = true
+                    swapPressedVisual = true
                     return true
                 }
 
@@ -149,6 +188,8 @@ class TouchController {
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
                 dashPressedVisual = false
                 bombPressedVisual = false
+                swapPressedVisual = false
+                interactPressedVisual = false
                 if (actionMasked == MotionEvent.ACTION_CANCEL) {
                     reset()
                 } else if (pointerId == leftPointerId) {
