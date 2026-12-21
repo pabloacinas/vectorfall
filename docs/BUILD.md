@@ -29,3 +29,9 @@ En Windows puedes usar Android Studio para instalar los componentes y `.\gradlew
 - APK debug: `app/build/outputs/apk/debug/app-debug.apk`.
 - El APK debug se firma con una clave local al entorno. Una firma distinta no puede actualizar el APK de Gemini instalado: desinstalar borra sus datos. Conserva la instalación original hasta decidir cómo distribuirás las actualizaciones.
 - Esta receta no mide FPS ni verifica un Galaxy S25 o un mando físico.
+
+## Compilar sin PC
+
+En [Actions → Android debug](https://github.com/pabloacinas/vectorfall/actions/workflows/android.yml) se ejecutan los tests y el build al subir cambios a `main` y al abrir o actualizar un PR. También puedes pulsar **Run workflow** en esa página desde el navegador. Si termina correctamente, abre la ejecución y descarga `vectorfall-debug` en **Artifacts**. GitHub lo descarga como ZIP; dentro está `app-debug.apk`.
+
+Para trabajar con una IA, comparte acceso a este repositorio y pídele que lea `AGENTS.md` y esta guía. Usa el mismo commit base para comparar asistentes. Una herramienta con solo lectura puede revisar el código y los resultados de Actions; necesita permisos de escritura si quieres que suba una rama o abra un PR.
