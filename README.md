@@ -2,6 +2,13 @@
 
 **VECTORFALL** es un videojuego arcade nativo para Android (100% Kotlin, sin motores pesados, sin backend, sin cuentas, sin anuncios y 100% offline), que fusiona el frenesí neón twin-stick de *Geometry Wars* con la progresión clásica del **modo Zombies** (mapas multizona, puertas comprables con Esencia, interruptor de energía, Caja Misteriosa, Pack-a-Punch, máquinas de Perks, trampas, armas maravilla y rondas especiales). Diseñado en orientación horizontal (`sensorLandscape`) para pantallas AMOLED de alta densidad como el **Samsung Galaxy S25**.
 
+
+## Descargar para Android
+
+**[Descargar el último APK de main](https://github.com/pabloacinas/vectorfall/releases/latest/download/VECTORFALL.apk)**
+
+Abre el enlace con tu sesión de GitHub iniciada. Descarga `VECTORFALL.apk` directamente, sin descomprimir. GitHub Actions lo actualiza cuando una compilación de `main` pasa los tests y la verificación de firma. Es un APK de pruebas. Si Android no puede actualizar tu instalación por una firma distinta, no la desinstales si quieres conservar el progreso.
+
 ---
 
 ## Metadatos del paquete
