@@ -1,8 +1,9 @@
-# Instrucciones de trabajo para VECTORFALL
+# VECTORFALL: instrucciones para colaboradores y asistentes
 
-- **Antes de trabajar:** lee `README.md` y `docs/BUILD.md`. Identifica la versión y el sistema de compilación en los archivos reales. Si solo hay documentación, explica que no hay código y no lo sustituyas por una implementación improvisada ni uses un APK como código fuente. La base autorizada es la versión de Gemini.
-- **Alcance:** no cambies el identificador de la app, la firma, las versiones de SDK ni el sistema de compilación sin explicar por qué y pedir aprobación cuando el cambio afecte instalaciones o distribución. Mantén la opción de jugar offline; no añadas cuentas, telemetría ni permisos sin aprobación.
-- **Git:** parte de `main` en la revisión acordada. Usa ramas como `codex/<tarea>` o `gemini/<tarea>` para los cambios; no hagas push directo a `main` ni fusiones tú el PR. En una auditoría, no edites ni publiques nada.
-- **Validación:** ejecuta los tests y una compilación limpia si el entorno lo permite. Si falla, indica el comando, el mensaje, la dependencia que falta y qué sí pudiste validar. No presentes simulación, emulador o compilación como prueba en un teléfono físico.
-- **Entrega:** resume qué cambió y por qué, incluye comandos y resultados reales, indica limitaciones y enlaza al PR o al artefacto si existe. No declares una versión lista por el mero hecho de generar un APK.
-- **Seguridad:** usa la conexión de GitHub que te autorizó el dueño. No busques ni copies tokens, claves de firma, almacenes de credenciales o datos privados. No publiques assets o código procedente de otra versión sin aprobación.
+Esta es la base Kotlin de Gemini elegida por Pablo. Lee README.md y docs/BUILD.md. No uses la variante anterior Java ni generes otra base. Los cambios iniciales de importación solo añadieron configuración y documentación; las mejoras al juego deben hacerse en una rama.
+
+- Parte del commit base acordado. Usa `codex/<tarea>` o `gemini/<tarea>` y abre un PR para revisión. No escribas en `main` ni fusiones tú el PR. En una auditoría no edites ni publiques.
+- Mantén el juego nativo, offline y sin telemetría ni cuentas. No añadas permisos, cambies el ID de aplicación o sustituyas la firma sin revisión. No subas SDK, cachés ni claves.
+- Código: `app/src/main/java/com/vectorfall/game/`. Los cambios de mecánicas suelen estar en `engine`, `entities`, `waves` y `upgrades`; interfaz en `render` e `input`; audio en `audio`. Tests JVM: `app/src/test/java/com/vectorfall/game/`.
+- Comprueba `./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug` (Windows: `.\gradlew.bat`). Si falla, indica el comando, el mensaje, las dependencias y qué quedó sin verificar. No confundas una compilación con una prueba en hardware.
+- Para comparar asistentes, usa el mismo commit, consigna cambios y resultados de tests. No combines las propuestas antes de revisarlas.

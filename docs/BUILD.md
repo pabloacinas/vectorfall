@@ -1,17 +1,31 @@
-# Compilar y verificar VECTORFALL
+# Compilar VECTORFALL de Gemini
 
-## Estado actual
+| Componente | Versión del repositorio |
+|---|---|
+| JDK recomendado | 17 (Java y Kotlin generan bytecode para JVM 17) |
+| Gradle | 8.7, mediante Wrapper incluido, con SHA-256 fijado |
+| Android Gradle Plugin | 8.5.2, versión original del proyecto |
+| Kotlin | 1.9.24 |
+| Android SDK | Compile/target 35; minSdk 26 |
+| Android Build Tools | 34.0.0, valor predeterminado de AGP 8.5 |
+| Tests | JUnit 4.13.2 |
 
-La base elegida es la versión de Gemini. El único archivo recibido es un APK para instalar; **no está disponible el proyecto editable**, así que los comandos, versiones de herramientas y dependencias de esta base todavía no se conocen. Los requisitos de la variante anterior de Dot no se trasladan a la de Gemini.
+AGP 8.5 puede avisar de que su máximo oficialmente admitido es API 34 al compilar con API 35. Se conserva la configuración original; si se actualiza, hazlo en un PR separado y ejecuta de nuevo tests y build. El juego no necesita servicios remotos. El primer build sí requiere poder descargar el SDK, Gradle y las dependencias desde los repositorios declarados.
 
-## Cuando llegue el proyecto
+## Preparar el SDK en una máquina Linux/macOS o en la nube
 
-1. **Identifica cómo se construye.** En Android con Gradle, busca `settings.gradle(.kts)`, `build.gradle(.kts)`, `gradle/wrapper/gradle-wrapper.properties`, `gradle/libs.versions.toml` y el manifiesto Android. Si la tecnología es otra, localiza su manifiesto de dependencias, lockfile, versión de motor y receta de exportación. No cambies de herramienta solo para adaptar el proyecto a una IA.
-2. **Fija las versiones.** Anota JDK, SDK de Android, herramientas de compilación, plugins y bibliotecas según los archivos y el build real. Conserva wrapper, manifiestos y lockfiles en Git cuando correspondan. Define una receta de preparación que pueda ejecutar un entorno limpio; no subas el SDK, cachés, carpetas de build, `local.properties`, credenciales o keystores.
-3. **Prueba antes de documentar un comando como canónico.** Ejecuta los tests y un build debug desde un checkout limpio. Si usa Gradle, `./gradlew tasks --all` puede ayudar a identificar las tareas; `./gradlew assembleDebug` es un ejemplo, no un comando confirmado. Anota comando, versiones, resultado, ruta del APK y qué no se probó. Un APK compilado no demuestra que arranque o rinda bien en un dispositivo.
-4. **Deja la receta en el repositorio.** Documenta preparación, tests y build en esta guía. Añade CI en GitHub después de validar la receta y publícale al PR los resultados y el APK debug como artefacto cuando proceda. Una IA con terminal puede usar la misma receta; una IA con solo lectura puede revisar el código y los resultados de CI, pero no se atribuirá haberlos ejecutado.
-5. **Separa preparación y ejecución.** El primer build puede necesitar red para el SDK y las dependencias. Que el juego funcione offline no implica que su compilación desde una máquina vacía sea offline. Si hay un bloqueo de red o permisos, indica la dependencia, versión y mensaje exacto; no instales una versión distinta en silencio.
+Instala JDK 17 y las [herramientas de línea de comandos de Android](https://developer.android.com/tools/sdkmanager), configura `JAVA_HOME` y `ANDROID_HOME` y acepta las licencias desde un entorno autorizado:
 
-## Qué incluir en el ZIP del proyecto
+```bash
+SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+"$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses
+"$SDKMANAGER" --sdk_root="$ANDROID_HOME" 'platforms;android-35' 'build-tools;34.0.0'
+./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
+```
 
-El proyecto exportado en raíz, con archivos de configuración de build, wrapper o configuración de exportación, código, assets necesarios, pruebas y scripts. Si el build depende de otro repositorio o de una cuenta, documéntalo sin incluir secretos. No basta con el archivo `.apk`.
+En Windows puedes usar Android Studio para instalar los componentes y `.\gradlew.bat --no-daemon :app:testDebugUnitTest :app:assembleDebug`. No necesitas instalar Gradle por separado ni poner el SDK o sus rutas dentro del repo.
+
+- Resultados JVM: `app/build/test-results/testDebugUnitTest/`.
+- APK debug: `app/build/outputs/apk/debug/app-debug.apk`.
+- El APK debug se firma con una clave local al entorno. Una firma distinta no puede actualizar el APK de Gemini instalado: desinstalar borra sus datos. Conserva la instalación original hasta decidir cómo distribuirás las actualizaciones.
+- Esta receta no mide FPS ni verifica un Galaxy S25 o un mando físico.
