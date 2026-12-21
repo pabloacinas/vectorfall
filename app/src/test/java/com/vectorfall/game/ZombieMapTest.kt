@@ -56,7 +56,7 @@ class ZombieMapTest {
         val rng = Random(42)
         repeat(20) {
             val sp = state.pickSpawnPoint(state.playerSpawn.x, state.playerSpawn.y, rng)
-            assertEquals(0, sp.zoneId)
+            assertEquals(0, requireNotNull(sp).zoneId)
         }
 
         // Closed door blocks bullet segment passing through its center

@@ -53,7 +53,7 @@ class AudioSynthEngine {
     @Volatile var sfxMuted: Boolean = false
     @Volatile var musicMuted: Boolean = false
     @Volatile var intensity: Float = 0.25f // 0..1 scales BGM drive & vertical layers
-    @Volatile var themeIndex: Int = 0       // 0 = Bunker Neon, 1 = Hyperion, 2 = Catacombs
+    @Volatile var themeIndex: Int = 0       // 0 = Búnker 17, 1 = Hélix, 2 = Osario
     @Volatile var isBossMusic: Boolean = false
     @Volatile var isHellhoundMusic: Boolean = false
     @Volatile var powerOn: Boolean = false
@@ -366,7 +366,7 @@ class AudioSynthEngine {
             hat = fastNoise() * hEnv * accent * 0.14 * drive
         }
 
-        // 6. Crystalline Neon Arpeggio
+        // 6. Alarm arpeggio
         val arpIdx = (totalStep % arpPattern.size).toInt()
         val arpMidi = (rootMidi + 24 + arpPattern[arpIdx]).coerceIn(24, 108)
         val arpFreq = midiFreq[arpMidi]

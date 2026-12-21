@@ -9,62 +9,65 @@ enum class UpgradeId(
     val accentColor: Int,
     val maxStacks: Int
 ) {
+    MEDKIT("BOTIQUÍN", "Recupera 35 HP", 0xFFA3B949.toInt(), 0),
+    SUPPLIES("SUMINISTROS", "Una placa y una granada", 0xFF65CFFF.toInt(), 0),
+    PAYOUT("RESERVA", "+500 puntos", 0xFFFFB452.toInt(), 0),
     FIRE_RATE(
         "CADENCIA TURBO",
-        "+18% velocidad de disparo de plasma",
-        0xFFFFD500.toInt(),
+        "+18% velocidad de disparo",
+        0xFFFFB452.toInt(),
         5
     ),
     MULTI_SHOT(
         "CAÑÓN EN ABANICO",
         "+1 proyectil paralelo por ráfaga",
-        0xFF00F0FF.toInt(),
+        0xFFE7E2D3.toInt(),
         4
     ),
     DAMAGE_UP(
-        "NÚCLEO SOBRECARGADO",
-        "+25% daño de plasma contra enemigos y jefes",
-        0xFFFF3366.toInt(),
+        "PUNTA HUECA",
+        "+25% daño contra enemigos y jefes",
+        0xFFDB483B.toInt(),
         5
     ),
     PIERCE(
-        "PERFORACIÓN LÁSER",
+        "MUNICIÓN PERFORANTE",
         "Tus disparos atraviesan +1 enemigo",
         0xFFAA66FF.toInt(),
         4
     ),
     RICOCHET(
-        "REBOTE VECTORIAL",
+        "REBOTE",
         "Los proyectiles rebotan +1 vez en los muros",
-        0xFF00FFAA.toInt(),
+        0xFFA3B949.toInt(),
         3
     ),
     DASH_BOOST(
-        "IMPULSO FASE",
+        "ESQUIVA TÁCTICA",
         "-20% cooldown de Dash + onda expansiva al activar",
         0xFF33CCFF.toInt(),
         4
     ),
     MOVE_SPEED(
-        "PROPULSOR ÁGIL",
+        "BOTAS LIGERAS",
         "+12% velocidad de movimiento y mejor respuesta",
         0xFF66FF66.toInt(),
         4
     ),
     MAX_SHIELD(
-        "BARRERA REACTIVA",
-        "+1 Escudo máximo y recarga inmediata completa",
+        "PLACAS ADICIONALES",
+        "+1 placa máxima y recarga inmediata completa",
         0xFF4488FF.toInt(),
         4
     ),
     BOMB_MASTER(
-        "PULSO EMP+",
-        "+1 Bomba EMP ahora y +25% radio de detonación",
+        "GRANADA+",
+        "+1 granada ahora y +25% radio de detonación",
         0xFFFF6622.toInt(),
         4
     ),
     MAGNET_COMBO(
-        "ATRACTOR DE FLUJO",
+        "RECOLECCIÓN TÁCTICA",
         "+40% radio de imán y +1.5s de duración del combo",
         0xFFFF44DD.toInt(),
         4
@@ -88,7 +91,7 @@ class UpgradeManager {
         currentChoices.clear()
         val available = UpgradeId.entries.filter { stacks[it.ordinal] < it.maxStacks }.toMutableList()
         if (available.isEmpty()) {
-            available.addAll(UpgradeId.entries)
+            available.addAll(UpgradeId.entries.filter { it.maxStacks == 0 })
         }
         available.shuffle(rng)
         val count = minOf(3, available.size)
@@ -99,8 +102,19 @@ class UpgradeManager {
     }
 
     fun applyUpgrade(id: UpgradeId, player: Player, combo: ComboSystem) {
+        when (id) {
+            UpgradeId.MEDKIT -> return player.heal(35)
+            UpgradeId.SUPPLIES -> {
+                player.restorePlate()
+                player.bombs = minOf(player.maxBombs, player.bombs + 1)
+                return
+            }
+            UpgradeId.PAYOUT -> { player.essence += 500; return }
+            else -> if (stacks[id.ordinal] >= id.maxStacks) return
+        }
         stacks[id.ordinal]++
         when (id) {
+            UpgradeId.MEDKIT, UpgradeId.SUPPLIES, UpgradeId.PAYOUT -> return
             UpgradeId.FIRE_RATE -> {
                 player.fireInterval = (player.fireInterval * 0.82f).coerceAtLeast(0.05f)
             }
@@ -124,8 +138,8 @@ class UpgradeManager {
                 player.moveSpeed *= 1.12f
             }
             UpgradeId.MAX_SHIELD -> {
-                player.maxShield += 1
-                player.shield = player.maxShield
+                player.maxArmor += 25
+                player.armor = player.maxArmor
             }
             UpgradeId.BOMB_MASTER -> {
                 player.bombs = (player.bombs + 1).coerceAtMost(player.maxBombs)

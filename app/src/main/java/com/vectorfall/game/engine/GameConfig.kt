@@ -9,10 +9,6 @@ object GameConfig {
     const val ARENA_WIDTH = 2200f
     const val ARENA_HEIGHT = 1240f
 
-    // Default grid resolution for spring-mass deformation
-    const val GRID_COLS = 36
-    const val GRID_ROWS = 21
-
     // Pre-allocated object pool capacities
     const val MAX_ENEMIES = 180
     const val MAX_PLAYER_BULLETS = 280
@@ -32,9 +28,9 @@ object GameConfig {
     const val PLAYER_DASH_SPEED_MULT = 3.2f
     const val PLAYER_DASH_COOLDOWN = 1.95f
     const val PLAYER_DASH_INVULN_EXTRA = 0.14f
-    const val PLAYER_HURT_INVULN = 1.25f
-    const val PLAYER_BASE_LIVES = 3
-    const val PLAYER_BASE_SHIELD = 2
+    const val PLAYER_HURT_INVULN = 0.85f
+    const val PLAYER_BASE_HEALTH = 100
+    const val PLAYER_BASE_ARMOR = 50
     const val PLAYER_BASE_BOMBS = 2
     const val PLAYER_BASE_MAGNET = 185f
     const val PLAYER_START_ESSENCE = 500

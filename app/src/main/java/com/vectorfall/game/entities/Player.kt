@@ -7,27 +7,62 @@ import com.vectorfall.game.weapons.PerkType
 import com.vectorfall.game.weapons.WeaponId
 import com.vectorfall.game.weapons.WeaponSlot
 
+enum class DamageSource(val base: Int) {
+    PARASITE(10), BITE(20), BULLET(15), CHARGE(30), MINE(35), BLAST(35), BRUTE(40), BOSS(45)
+}
+
 class Player {
+    var hitFrom = 0f
+
+    fun applyDamage(amount: Int, source: DamageSource): Boolean {
+        if (isInvulnerable || health <= 0 || amount <= 0) return false
+        lastDamage = source
+        val absorbed = minOf(armor, amount)
+        armor -= absorbed
+        health = (health - (amount - absorbed)).coerceAtLeast(0)
+        invulnTimer = GameConfig.PLAYER_HURT_INVULN
+        armorRegenTimer = 0f
+        hurtFlash = 1f
+        return true
+    }
+
+    var lastDamage: DamageSource? = null
+        private set
+
+    fun heal(amount: Int) {
+        if (health > 0) health = (health + amount.coerceAtLeast(0)).coerceAtMost(maxHealth)
+    }
+
+    fun restorePlate() {
+        armor = (armor + 25).coerceAtMost(maxArmor)
+    }
+
+    fun regenerateArmor(dt: Float) {
+        if (armor == maxArmor) {
+            armorRegenTimer = 0f
+            return
+        }
+        armorRegenTimer += dt
+        if (armorRegenTimer >= 10f) {
+            restorePlate()
+            armorRegenTimer = 0f
+        }
+    }
+
     val pos = Vec2(GameConfig.ARENA_WIDTH * 0.5f, GameConfig.ARENA_HEIGHT * 0.5f)
     val vel = Vec2()
     val dashDir = Vec2(1f, 0f)
-
-    // Ring buffer for crisp neon motion trail (zero allocation)
-    val trailX = FloatArray(14)
-    val trailY = FloatArray(14)
-    var trailHead: Int = 0
-    var trailCount: Int = 0
 
     var aimAngle: Float = 0f
     var moveAngle: Float = 0f
     var radius: Float = GameConfig.PLAYER_RADIUS
 
     // Survival & resources
-    var lives: Int = GameConfig.PLAYER_BASE_LIVES
-    var maxLives: Int = 5
-    var shield: Int = GameConfig.PLAYER_BASE_SHIELD
-    var maxShield: Int = GameConfig.PLAYER_BASE_SHIELD
-    var shieldRegenTimer: Float = 0f
+    var health: Int = GameConfig.PLAYER_BASE_HEALTH
+    var maxHealth: Int = GameConfig.PLAYER_BASE_HEALTH
+    var armor: Int = GameConfig.PLAYER_BASE_ARMOR
+    var maxArmor: Int = GameConfig.PLAYER_BASE_ARMOR
+    var armorRegenTimer: Float = 0f
     var bombs: Int = GameConfig.PLAYER_BASE_BOMBS
     var maxBombs: Int = 5
 
@@ -79,14 +114,12 @@ class Player {
         dashDir.set(1f, 0f)
         aimAngle = 0f
         moveAngle = 0f
-        trailHead = 0
-        trailCount = 0
 
-        lives = GameConfig.PLAYER_BASE_LIVES
-        maxLives = 5
-        maxShield = GameConfig.PLAYER_BASE_SHIELD
-        shield = maxShield
-        shieldRegenTimer = 0f
+        health = GameConfig.PLAYER_BASE_HEALTH
+        maxHealth = GameConfig.PLAYER_BASE_HEALTH
+        maxArmor = GameConfig.PLAYER_BASE_ARMOR
+        armor = maxArmor
+        armorRegenTimer = 0f
         bombs = GameConfig.PLAYER_BASE_BOMBS
         maxBombs = 5
 
@@ -113,6 +146,8 @@ class Player {
         fireCooldown.reset()
         dashActiveTimer = 0f
         invulnTimer = 1.1f
+        lastDamage = null
+        hitFrom = 0f
         hurtFlash = 0f
         muzzleFlashTimer = 0f
 
@@ -121,13 +156,6 @@ class Player {
         overdriveTimer = 0f
         instaKillTimer = 0f
         doublePointsTimer = 0f
-    }
-
-    fun recordTrail() {
-        trailX[trailHead] = pos.x
-        trailY[trailHead] = pos.y
-        trailHead = (trailHead + 1) % trailX.size
-        if (trailCount < trailX.size) trailCount++
     }
 
     fun equipWeapon(newId: WeaponId, packAPunched: Boolean = false) {
@@ -164,10 +192,10 @@ class Player {
         perks[perk.ordinal] = true
         when (perk) {
             PerkType.JUGGER_CORE -> {
-                maxLives = (maxLives + 2).coerceAtMost(8)
-                lives = maxLives
-                maxShield = (maxShield + 1).coerceAtMost(6)
-                shield = maxShield
+                maxHealth = 150
+                health = maxHealth
+                maxArmor = maxArmor + 25
+                armor = maxArmor
             }
             PerkType.SPEED_FLUX -> {
                 dashCooldown.duration = (dashCooldown.duration * 0.78f).coerceAtLeast(0.55f)

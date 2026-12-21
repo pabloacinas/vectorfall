@@ -52,7 +52,7 @@ class WeaponsAndPerksTest {
     @Test
     fun perks_applyDistinctBonusesAndPreventDuplicates() {
         val p = Player().apply { reset() }
-        val initLives = p.maxLives
+        val initHealth = p.maxHealth
         val initSpeed = p.moveSpeed
         val initInterval = p.effectiveFireInterval()
         val initDmg = p.effectiveDamage()
@@ -60,8 +60,8 @@ class WeaponsAndPerksTest {
 
         assertTrue(p.grantPerk(PerkType.JUGGER_CORE))
         assertFalse(p.grantPerk(PerkType.JUGGER_CORE))
-        assertTrue(p.maxLives > initLives)
-        assertEquals(p.maxLives, p.lives)
+        assertTrue(p.maxHealth > initHealth)
+        assertEquals(p.maxHealth, p.health)
 
         assertTrue(p.grantPerk(PerkType.SPEED_FLUX))
         assertTrue(p.effectiveFireInterval() < initInterval)

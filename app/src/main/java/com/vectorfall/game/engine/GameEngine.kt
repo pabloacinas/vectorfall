@@ -14,6 +14,7 @@ import com.vectorfall.game.entities.Mine
 import com.vectorfall.game.entities.Particle
 import com.vectorfall.game.entities.Pickup
 import com.vectorfall.game.entities.PickupType
+import com.vectorfall.game.entities.DamageSource
 import com.vectorfall.game.entities.Player
 import com.vectorfall.game.entities.Projectile
 import com.vectorfall.game.entities.SpawnPortal
@@ -31,8 +32,7 @@ import com.vectorfall.game.math.Vec2
 import com.vectorfall.game.persistence.CareerStats
 import com.vectorfall.game.persistence.GameSettings
 import com.vectorfall.game.persistence.PersistenceManager
-import com.vectorfall.game.render.NeonGrid
-import com.vectorfall.game.render.NeonRenderer
+import com.vectorfall.game.render.GameRenderer
 import com.vectorfall.game.upgrades.UpgradeManager
 import com.vectorfall.game.waves.ComboSystem
 import com.vectorfall.game.waves.WaveDirector
@@ -44,18 +44,15 @@ import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.random.Random
 
-/**
- * Main game simulation & state orchestrator for VECTORFALL: ZOMBIES EDITION.
- * Fuses twin-stick neon arcade combat with Call of Duty Zombies progression:
- * multi-zone maps, buyable doors, power switch, Mystery Box, Pack-a-Punch,
- * Perk-a-Core machines, laser traps, teleporters, Hellhound waves, and rotating Bosses.
- */
+/** Fixed-step survival combat, map interactions and local progression. */
 class GameEngine(context: Context) {
 
     val persistence = PersistenceManager(context)
     val settings: GameSettings = persistence.loadSettings()
     var careerStats: CareerStats = persistence.loadStats()
 
+    val aftermath = com.vectorfall.game.entities.Aftermath()
+    private val field = com.vectorfall.game.audio.FieldAudio(context, settings)
     val audio = AudioSynthEngine()
     val haptics = HapticsManager(context)
     val touch = TouchController()
@@ -63,14 +60,15 @@ class GameEngine(context: Context) {
     val input = InputState()
 
     val map = ZombieMapState()
+    private val flow = com.vectorfall.game.maps.FlowField()
+    private val waypoint = Vec2()
     var selectedMap: MapId = MapId.BUNKER_NEON
 
-    val grid = NeonGrid()
     val player = Player()
     val waveDirector = WaveDirector()
     val combo = ComboSystem()
     val upgrades = UpgradeManager()
-    val renderer = NeonRenderer()
+    val renderer = GameRenderer(context)
 
     // Zero-GC object pools
     val enemies = ObjectPool(GameConfig.MAX_ENEMIES) { Enemy() }
@@ -78,6 +76,7 @@ class GameEngine(context: Context) {
     val enemyBullets = ObjectPool(GameConfig.MAX_ENEMY_BULLETS) { Projectile() }
     val particles = ObjectPool(GameConfig.MAX_PARTICLES) { Particle() }
     val pickups = ObjectPool(GameConfig.MAX_PICKUPS) { Pickup() }
+    val hazards = ObjectPool(10) { com.vectorfall.game.entities.Hazard() }
     val mines = ObjectPool(GameConfig.MAX_MINES) { Mine() }
     val floatTexts = ObjectPool(GameConfig.MAX_FLOAT_TEXTS) { FloatingText() }
     val portals = ObjectPool(GameConfig.MAX_SPAWN_PORTALS) { SpawnPortal() }
@@ -96,11 +95,11 @@ class GameEngine(context: Context) {
     var waveBannerTimer: Float = 0f
     var waveBannerText: String = ""
     var waveBannerSub: String = ""
-    var waveBannerAccent: Int = 0xFF00F0FF.toInt()
+    var waveBannerAccent: Int = 0xFFE7E2D3.toInt()
     var powerUpBannerTimer: Float = 0f
     var powerUpBannerText: String = ""
     var powerUpBannerSub: String = ""
-    var powerUpBannerColor: Int = 0xFFFFD500.toInt()
+    var powerUpBannerColor: Int = 0xFFFFB452.toInt()
     var roundGraceTimer: Float = 0f
     private var lastComboMilestone: Int = 1
 
@@ -135,16 +134,10 @@ class GameEngine(context: Context) {
     }
 
     private fun configureMenuShowcase() {
-        grid.configure(
-            GameConfig.GRID_COLS, GameConfig.GRID_ROWS,
-            GameConfig.ARENA_WIDTH, GameConfig.ARENA_HEIGHT,
-            selectedMap.gridBaseColor, selectedMap.gridStressColor
-        )
         audio.themeIndex = selectedMap.musicTheme
         audio.isBossMusic = false
         audio.isHellhoundMusic = false
         audio.powerOn = true
-        seedMenuAmbientParticles()
     }
 
     fun applySettings() {
@@ -175,6 +168,7 @@ class GameEngine(context: Context) {
     }
 
     fun onDestroy() {
+        field.release()
         audio.stop()
     }
 
@@ -226,12 +220,8 @@ class GameEngine(context: Context) {
     fun startNewRun(mapId: MapId = selectedMap) {
         selectedMap = mapId
         map.load(mapId)
-        grid.configure(
-            mapId.gridCols, mapId.gridRows,
-            mapId.width, mapId.height,
-            mapId.gridBaseColor, mapId.gridStressColor
-        )
-        grid.setPowerVisual(powerOn = false, hellhoundRed = false)
+        flow.reset()
+        aftermath.clear()
 
         player.reset(map.playerSpawn.x, map.playerSpawn.y)
         waveDirector.reset()
@@ -243,6 +233,7 @@ class GameEngine(context: Context) {
         enemyBullets.clear()
         particles.clear()
         pickups.clear()
+        hazards.clear()
         mines.clear()
         floatTexts.clear()
         portals.clear()
@@ -277,23 +268,23 @@ class GameEngine(context: Context) {
 
     private fun beginNextWave() {
         val plan = waveDirector.startNextWave()
+        field.play(if (plan.isBossWave || plan.isHellhoundWave) 10 else 15, 0.67f)
         roundGraceTimer = if (plan.waveNumber == 1) 1.0f else 2.4f
         waveBannerTimer = 2.8f
 
         audio.isBossMusic = plan.isBossWave
         audio.isHellhoundMusic = plan.isHellhoundWave
-        grid.setPowerVisual(map.powerOn, plan.isHellhoundWave)
 
         when {
             plan.isBossWave -> {
                 val bossName = when (plan.bossVariant % 3) {
-                    0 -> "ARCONTE VECTORIAL"
-                    1 -> "COLOSO NECRO-NÚCLEO"
-                    else -> "LEVIATÁN ABISAL"
+                    0 -> "EL VERDUGO"
+                    1 -> "EL PORTADOR"
+                    else -> "EL CORONEL"
                 }
                 waveBannerText = "RONDA ${plan.waveNumber} // JEFE"
                 waveBannerSub = "$bossName DETECTADO EN EL SECTOR"
-                waveBannerAccent = 0xFFFF2A85.toInt()
+                waveBannerAccent = 0xFFE66B46.toInt()
                 audio.play(SfxType.BOSS_ALERT, 1.0f, 0.02f)
                 haptics.bombPulse()
                 addShake(0.45f)
@@ -310,11 +301,11 @@ class GameEngine(context: Context) {
                 waveBannerAccent = map.mapId.primaryColor
                 waveBannerSub = when (plan.waveNumber) {
                     1 -> "${map.mapId.title} • GANA ESENCIA Y ABRE PUERTAS"
-                    2 -> "APARECE: DIVISOR PARÁSITO"
-                    3 -> "APARECE: SABUESO LÁSER"
-                    6 -> "AMENAZA PESADA: BRUTO BLINDADO"
-                    7 -> "PELIGRO ESPECTRAL: ESPECTRO FASE"
-                    else -> if (!map.powerOn) "ENCUENTRA EL INTERRUPTOR DE ENERGÍA" else "SOBREVIVE A LA HORDA VECTORIAL"
+                    2 -> "APARECE: INCUBADOR"
+                    3 -> "APARECE: SABUESO INFECTADO"
+                    6 -> "AMENAZA PESADA: COLOSO"
+                    7 -> "FLANQUEO: ACECHADOR"
+                    else -> if (!map.powerOn) "ENCUENTRA EL INTERRUPTOR DE ENERGÍA" else "SOBREVIVE A LA HORDA"
                 }
                 audio.play(SfxType.ROUND_START, 0.9f, 0.02f)
             }
@@ -335,7 +326,7 @@ class GameEngine(context: Context) {
         uiAnimTime += rawDt
 
         if (state != GameState.PLAYING) {
-            updateNonPlaying(rawDt)
+            updateNonPlaying()
             input.clearLatches()
             return
         }
@@ -400,6 +391,7 @@ class GameEngine(context: Context) {
         map.update(dt)
         updateInteractables(dt)
         updatePlayer(dt)
+        field.tick(dt, player, selectedMap.ordinal)
 
         if (roundGraceTimer > 0f) {
             roundGraceTimer = (roundGraceTimer - dt).coerceAtLeast(0f)
@@ -410,13 +402,13 @@ class GameEngine(context: Context) {
         updatePortals(dt)
         updateEnemies(dt)
         updateMines(dt)
+        updateHazards(dt)
         updateProjectiles(dt)
         updatePickups(dt)
         updateParticles(dt)
         updateFloatTexts(dt)
         combo.update(dt)
         if (combo.multiplier < lastComboMilestone) lastComboMilestone = combo.multiplier
-        grid.update(dt)
         updateCamera(dt)
 
         // Refresh contextual Zombies nearby action
@@ -429,13 +421,15 @@ class GameEngine(context: Context) {
         touch.swapVisible = player.hasSecondaryWeapon
 
         // Check wave clear -> Zombies round reward + roguelite upgrade draft
-        if (roundGraceTimer <= 0f && waveDirector.isWaveCleared(enemies.activeCount, portals.activeCount)) {
+        if (state == GameState.PLAYING && roundGraceTimer <= 0f && waveDirector.isWaveCleared(enemies.activeCount, portals.activeCount)) {
+            hazards.clear()
+            player.heal(15)
             val wasHellhound = waveDirector.currentPlan.isHellhoundWave
             val waveBonus = 250 * waveDirector.currentWave
             val essenceBonus = 200 + waveDirector.currentWave * 50
             score += waveBonus
             player.essence += essenceBonus
-            spawnFloatText(player.pos.x, player.pos.y - 45f, "RONDA SUPERADA +$essenceBonus PTS", 0xFF00FFAA.toInt(), 1.3f, 1.25f)
+            spawnFloatText(player.pos.x, player.pos.y - 45f, "RONDA SUPERADA +$essenceBonus PTS", 0xFFA3B949.toInt(), 1.3f, 1.25f)
             if (wasHellhound) {
                 spawnPickup(player.pos.x + 55f, player.pos.y, PickupType.MAX_CHARGE)
             }
@@ -449,34 +443,10 @@ class GameEngine(context: Context) {
         input.clearLatches()
     }
 
-    private fun updateNonPlaying(dt: Float) {
+    private fun updateNonPlaying() {
         audio.intensity = 0.20f
         audio.isBossMusic = false
         audio.isHellhoundMusic = false
-        if (state == GameState.MAIN_MENU || state == GameState.MAP_SELECT || state == GameState.HOW_TO_PLAY || state == GameState.SETTINGS) {
-            if ((uiAnimTime * 60f).toInt() % 100 == 0) {
-                grid.applyExplosiveForce(
-                    rng.nextFloat() * GameConfig.ARENA_WIDTH,
-                    rng.nextFloat() * GameConfig.ARENA_HEIGHT,
-                    320f,
-                    220f
-                )
-            }
-            grid.update(dt)
-            updateParticles(dt)
-            if (particles.activeCount < 38) {
-                val p = particles.obtain()
-                p?.initSpark(
-                    rng.nextFloat() * GameConfig.ARENA_WIDTH,
-                    rng.nextFloat() * GameConfig.ARENA_HEIGHT,
-                    (rng.nextFloat() - 0.5f) * 70f,
-                    (rng.nextFloat() - 0.5f) * 70f,
-                    if (rng.nextBoolean()) selectedMap.primaryColor else selectedMap.accentColor,
-                    2.8f,
-                    3.6f
-                )
-            }
-        }
         handleUiNavigation()
     }
 
@@ -666,6 +636,12 @@ class GameEngine(context: Context) {
         } else if (renderer.setVibRect.contains(tx, ty)) {
             settings.vibrationEnabled = !settings.vibrationEnabled
             changed = true
+        } else if (renderer.setQualityRect.contains(tx, ty)) {
+            settings.quality = (settings.quality + 1) % 3
+            changed = true
+        } else if (renderer.setBloodRect.contains(tx, ty)) {
+            settings.blood = !settings.blood
+            changed = true
         } else if (renderer.setShakeRect.contains(tx, ty)) {
             settings.screenShakeEnabled = !settings.screenShakeEnabled
             changed = true
@@ -683,7 +659,6 @@ class GameEngine(context: Context) {
         audio.play(SfxType.UPGRADE, 0.9f, 0.02f)
         haptics.dashPulse()
         spawnRing(player.pos.x, player.pos.y, chosen.accentColor, 0.45f, 18f, 220f)
-        grid.applyExplosiveForce(player.pos.x, player.pos.y, 340f, 340f)
         state = GameState.PLAYING
         beginNextWave()
     }
@@ -712,7 +687,7 @@ class GameEngine(context: Context) {
                                 st.y + (rng.nextFloat() - 0.5f) * 26f,
                                 (rng.nextFloat() - 0.5f) * 35f,
                                 -120f - rng.nextFloat() * 140f,
-                                0xFFFFD500.toInt(),
+                                0xFFFFB452.toInt(),
                                 0.45f,
                                 4f
                             )
@@ -724,7 +699,6 @@ class GameEngine(context: Context) {
                             audio.play(SfxType.UPGRADE, 0.9f, 0.02f, 1.1f)
                             spawnRing(st.x, st.y, st.boxResultWeapon.color, 0.5f, 20f, 175f)
                             spawnBurst(st.x, st.y, st.boxResultWeapon.color, 18, 260f)
-                            grid.applyExplosiveForce(st.x, st.y, 260f, 300f)
                         }
                     }
                     BoxPhase.READY -> {
@@ -779,10 +753,9 @@ class GameEngine(context: Context) {
                 player.essence -= door.cost
                 map.openDoor(door)
                 doorsOpenedThisRun++
-                audio.play(SfxType.DOOR_OPEN, 0.95f, 0.03f)
+                field.play(9, 0.95f)
                 haptics.dashPulse()
                 addShake(0.38f)
-                grid.applyExplosiveForce(door.centerX, door.centerY, 340f, 540f)
                 spawnRing(door.centerX, door.centerY, 0xFFFFAA22.toInt(), 0.5f, 24f, 240f)
                 spawnBurst(door.centerX, door.centerY, 0xFFFFCC44.toInt(), 24, 340f)
                 announcePowerUp("SECTOR DESBLOQUEADO", door.label, 0xFFFFAA22.toInt())
@@ -804,11 +777,9 @@ class GameEngine(context: Context) {
                     addShake(0.55f)
                     bombFlash = 0.45f
                     player.essence += 250
-                    grid.setPowerVisual(powerOn = true, hellhoundRed = waveDirector.currentPlan.isHellhoundWave)
-                    grid.applyExplosiveForce(st.x, st.y, 700f, 820f)
                     spawnRing(st.x, st.y, 0xFFFFEE22.toInt(), 0.7f, 24f, 520f)
                     spawnBurst(st.x, st.y, 0xFFFFEE22.toInt(), 36, 420f)
-                    announcePowerUp("¡ENERGÍA RESTAURADA!", "PERKS, TRAMPAS Y PACK-A-PUNCH ACTIVOS (+250 PTS)", 0xFFFFEE22.toInt())
+                    announcePowerUp("¡ENERGÍA RESTAURADA!", "VENTAJAS, TRAMPAS Y BANCO DE ARMAS ACTIVOS (+250 PTS)", 0xFFFFEE22.toInt())
                 }
             }
 
@@ -820,7 +791,7 @@ class GameEngine(context: Context) {
                     st.boxResultWeapon = WeaponId.rollMysteryBox(rng, player.activeWeapon.id)
                     audio.play(SfxType.MYSTERY_BOX, 0.95f, 0.01f)
                     haptics.lightTap()
-                    spawnRing(st.x, st.y, 0xFFFFD500.toInt(), 0.45f, 18f, 140f)
+                    spawnRing(st.x, st.y, 0xFFFFB452.toInt(), 0.45f, 18f, 140f)
                 } else if (st.boxPhase == BoxPhase.READY) {
                     val won = st.boxResultWeapon
                     player.equipWeapon(won, packAPunched = false)
@@ -828,7 +799,7 @@ class GameEngine(context: Context) {
                     audio.play(SfxType.BUY_SUCCESS, 0.9f, 0.02f)
                     haptics.dashPulse()
                     spawnRing(player.pos.x, player.pos.y, won.color, 0.45f, 20f, 180f)
-                    val tag = if (won.isWonderWeapon) "¡ARMA MARAVILLA!" else won.category
+                    val tag = if (won.isWonderWeapon) "¡EXPERIMENTAL!" else won.category
                     announcePowerUp(won.displayName, tag, won.color)
                 }
             }
@@ -841,11 +812,10 @@ class GameEngine(context: Context) {
                     haptics.bombPulse()
                     hitStopTimer = 0.06f
                     addShake(0.60f)
-                    grid.applyExplosiveForce(st.x, st.y, 480f, 720f)
                     spawnRing(st.x, st.y, 0xFFDD44FF.toInt(), 0.65f, 24f, 340f)
-                    spawnRing(st.x, st.y, 0xFFFFD500.toInt(), 0.50f, 16f, 240f)
+                    spawnRing(st.x, st.y, 0xFFFFB452.toInt(), 0.50f, 16f, 240f)
                     spawnBurst(st.x, st.y, 0xFFFF44FF.toInt(), 32, 420f)
-                    announcePowerUp("PACK-A-PUNCH: ${player.activeWeapon.activeName}", "OVERCLOCK NIVEL MÁXIMO", 0xFFDD44FF.toInt())
+                    announcePowerUp("BANCO DE ARMAS: ${player.activeWeapon.activeName}", "MEJORA NIVEL MÁXIMO", 0xFFDD44FF.toInt())
                 }
             }
 
@@ -856,10 +826,9 @@ class GameEngine(context: Context) {
                     player.grantPerk(perk)
                     audio.play(SfxType.BUY_SUCCESS, 0.95f, 0.02f, 1.06f)
                     haptics.dashPulse()
-                    grid.applyExplosiveForce(st.x, st.y, 320f, 420f)
                     spawnRing(player.pos.x, player.pos.y, perk.color, 0.55f, 20f, 220f)
                     spawnBurst(player.pos.x, player.pos.y, perk.color, 24, 310f)
-                    announcePowerUp("PERK: ${perk.title}", perk.description, perk.color)
+                    announcePowerUp("VENTAJA: ${perk.title}", perk.description, perk.color)
                 }
             }
 
@@ -882,8 +851,7 @@ class GameEngine(context: Context) {
                     st.cooldownTimer = 22.0f
                     audio.play(SfxType.TESLA_ZAP, 0.95f, 0.04f)
                     haptics.dashPulse()
-                    grid.applyExplosiveForce(st.trapX + st.trapW * 0.5f, st.trapY + st.trapH * 0.5f, 340f, 440f)
-                    announcePowerUp("${st.label} ACTIVADA", "BARRERA ELÉCTRICA LETAL 10s", 0xFF00F0FF.toInt())
+                    announcePowerUp("${st.label} ACTIVADA", "BARRERA ELÉCTRICA LETAL 10s", 0xFFE7E2D3.toInt())
                 }
             }
 
@@ -899,7 +867,6 @@ class GameEngine(context: Context) {
                     haptics.bombPulse()
                     addShake(0.50f)
                     bombFlash = 0.45f
-                    grid.applyExplosiveForce(player.pos.x, player.pos.y, 460f, 700f)
                     spawnRing(player.pos.x, player.pos.y, 0xFF33FFCC.toInt(), 0.55f, 24f, 340f)
                     // Arrival shockwave blasts nearby enemies
                     enemies.forEachActive { eIdx, e ->
@@ -928,19 +895,8 @@ class GameEngine(context: Context) {
         if (player.instaKillTimer > 0f) player.instaKillTimer = (player.instaKillTimer - dt).coerceAtLeast(0f)
         if (player.doublePointsTimer > 0f) player.doublePointsTimer = (player.doublePointsTimer - dt).coerceAtLeast(0f)
 
-        // Shield passive regeneration after 8s without damage
-        if (player.shield < player.maxShield) {
-            player.shieldRegenTimer += dt
-            if (player.shieldRegenTimer >= 8.0f) {
-                player.shield++
-                player.shieldRegenTimer = 0f
-                spawnRing(player.pos.x, player.pos.y, 0xFF44AAFF.toInt(), 0.35f, 18f, 75f)
-            }
-        } else {
-            player.shieldRegenTimer = 0f
-        }
+        player.regenerateArmor(dt)
 
-        // Contextual Zombies interaction
         if (input.interactRequested) {
             executeNearbyAction()
         }
@@ -964,7 +920,6 @@ class GameEngine(context: Context) {
             }
             audio.play(SfxType.DASH, 0.85f)
             haptics.dashPulse()
-            grid.applyExplosiveForce(player.pos.x, player.pos.y, 240f, 380f)
             spawnRing(player.pos.x, player.pos.y, player.activeWeapon.activeColor, 0.28f, 20f, 125f)
 
             if (player.dashShockwaveLevel > 0) {
@@ -1004,7 +959,6 @@ class GameEngine(context: Context) {
             player.aimAngle = player.moveAngle
         }
 
-        player.recordTrail()
 
         // Firing equipped weapon
         if (input.isFiring && player.fireCooldown.isReady) {
@@ -1048,22 +1002,10 @@ class GameEngine(context: Context) {
 
         player.muzzleFlashTimer = 0.055f
 
-        // Weapon-specific audio & recoil juice
-        when (w) {
-            WeaponId.FRACTAL_SHOTGUN, WeaponId.HYPERION_RAILGUN, WeaponId.PLASMA_LAUNCHER -> {
-                audio.play(SfxType.SHOOT_HEAVY, 0.45f, 0.06f, w.shootPitch * if (slot.packAPunched) 1.12f else 1f)
-                addShake(if (w == WeaponId.HYPERION_RAILGUN) 0.14f else 0.09f)
-                if (w == WeaponId.HYPERION_RAILGUN) {
-                    grid.applyExplosiveForce(player.pos.x, player.pos.y, 170f, 160f)
-                }
-            }
-            WeaponId.TESLA_ARC -> {
-                audio.play(SfxType.TESLA_ZAP, 0.42f, 0.08f, if (slot.packAPunched) 1.18f else 1f)
-            }
-            else -> {
-                audio.play(SfxType.SHOOT, 0.34f, 0.07f, w.shootPitch * if (slot.packAPunched) 1.15f else 1f)
-            }
-        }
+        field.play(w.ordinal, 0.8f, rate = w.shootPitch * if (slot.packAPunched) 1.12f else 1f)
+        if (!w.isWonderWeapon) aftermath.eject(player, runElapsedSec)
+        if (w == WeaponId.HYPERION_RAILGUN || w == WeaponId.FRACTAL_SHOTGUN || w == WeaponId.PLASMA_LAUNCHER)
+            addShake(if (w == WeaponId.HYPERION_RAILGUN) 0.14f else 0.09f)
     }
 
     private fun triggerDashShockwave() {
@@ -1086,7 +1028,6 @@ class GameEngine(context: Context) {
         audio.play(SfxType.BOMB, 1.0f, 0.02f)
         haptics.bombPulse()
 
-        grid.applyExplosiveForce(player.pos.x, player.pos.y, radius * 1.15f, 980f)
         spawnRing(player.pos.x, player.pos.y, 0xFFFFFFFF.toInt(), 0.55f, 28f, radius)
         spawnRing(player.pos.x, player.pos.y, 0xFFFF5533.toInt(), 0.65f, 18f, radius * 0.85f)
 
@@ -1116,11 +1057,11 @@ class GameEngine(context: Context) {
         addShake(1.0f)
         audio.play(SfxType.NUKE_DROP, 1.0f, 0.02f)
         haptics.bombPulse()
-        grid.applyExplosiveForce(player.pos.x, player.pos.y, 1100f, 1200f)
         spawnRing(player.pos.x, player.pos.y, 0xFFFFFFFF.toInt(), 0.75f, 30f, 950f)
         spawnRing(player.pos.x, player.pos.y, 0xFFFF6622.toInt(), 0.85f, 20f, 780f)
 
         enemyBullets.clear()
+        hazards.clear()
         mines.clear()
         enemies.forEachActive { idx, e ->
             val dmg = if (e.type == EnemyType.BOSS) 360f else 9999f
@@ -1129,7 +1070,7 @@ class GameEngine(context: Context) {
         val bonus = if (player.doublePointsTimer > 0f) 800 else 400
         player.essence += bonus
         score += bonus
-        announcePowerUp("¡KABOOM!", "ANIKILACIÓN TOTAL +$bonus PTS", 0xFFFF7722.toInt())
+        announcePowerUp("¡KABOOM!", "ANIQUILACIÓN TOTAL +$bonus PTS", 0xFFFF7722.toInt())
     }
 
     // =========================================================================
@@ -1137,9 +1078,26 @@ class GameEngine(context: Context) {
     // =========================================================================
     private fun updateWaveDirector(dt: Float) {
         val plan = waveDirector.currentPlan
-        waveDirector.update(dt, enemies.activeCount, portals.activeCount, rng) { type, hpScale, speedScale ->
-            val portal = portals.obtain() ?: return@update
-            val sp = map.pickSpawnPoint(player.pos.x, player.pos.y, rng)
+        var last: com.vectorfall.game.maps.SpawnPoint? = null
+        var reserved = 0
+        enemies.forEachActive { _, it -> if (it.type == EnemyType.SPLITTER) reserved = 2 }
+        waveDirector.update(dt, enemies.activeCount + reserved, portals.activeCount, rng) { type, hpScale, speedScale ->
+            val sp = map.pickSpawnPoint(player.pos.x, player.pos.y, rng, type.radius,
+                if (plan.waveNumber >= 16) last else null) ?: return@update false
+            val portal = portals.obtain() ?: return@update false
+            last = sp
+            portal.elite = false
+            portal.flank = 0f
+            if (type != EnemyType.BOSS && !plan.isHellhoundWave) {
+                if (rng.nextFloat() < plan.eliteChance) {
+                    var count = 0
+                    portals.forEachActive { _, it -> if (it.elite) count++ }
+                    enemies.forEachActive { _, it -> if (it.elite) count++ }
+                    portal.elite = count < 4
+                }
+                if ((type == EnemyType.CHASER || type == EnemyType.WANDERER) && rng.nextFloat() < plan.flankChance)
+                    portal.flank = if (rng.nextBoolean()) 1f else -1f
+            }
             portal.pos.set(sp.x, sp.y)
             portal.enemyType = type
             portal.duration = if (type == EnemyType.BOSS) 1.45f else 0.75f
@@ -1148,7 +1106,7 @@ class GameEngine(context: Context) {
             portal.speedScale = speedScale
             portal.bossVariant = plan.bossVariant
             portal.isHellhound = plan.isHellhoundWave
-            grid.applyImplosiveForce(sp.x, sp.y, 190f, 190f)
+            true
         }
     }
 
@@ -1156,6 +1114,12 @@ class GameEngine(context: Context) {
         portals.forEachActive { idx, portal ->
             portal.timer -= dt
             if (portal.timer <= 0f) {
+                if (Vec2.distSq(portal.pos.x, portal.pos.y, player.pos.x, player.pos.y) < 90000f) {
+                    val alternate = map.pickSpawnPoint(player.pos.x, player.pos.y, rng, portal.enemyType.radius)
+                    if (alternate != null) portal.pos.set(alternate.x, alternate.y)
+                    portal.timer = portal.duration
+                    return@forEachActive
+                }
                 val e = enemies.obtain()
                 if (e != null) {
                     e.init(
@@ -1163,13 +1127,21 @@ class GameEngine(context: Context) {
                         portal.hpScale, portal.speedScale,
                         portal.bossVariant, portal.isHellhound
                     )
+                    field.infected(e.pos.x - player.pos.x, if (e.type == EnemyType.BOSS) e.bossVariant else -1)
+                    e.flank = portal.flank
+                    e.elite = portal.elite
+                    if (e.elite) {
+                        e.maxHp *= 1.75f
+                        e.hp = e.maxHp
+                        e.speed *= 1.1f
+                        e.scoreValue *= 2
+                    }
                     if (e.type == EnemyType.BOSS) {
                         activeBoss = e
-                        grid.applyExplosiveForce(e.pos.x, e.pos.y, 520f, 700f)
-                        spawnRing(e.pos.x, e.pos.y, 0xFFFF2A85.toInt(), 0.65f, 25f, 360f)
+                        spawnRing(e.pos.x, e.pos.y, 0xFFE66B46.toInt(), 0.65f, 25f, 360f)
                         addShake(0.65f)
                     } else {
-                        spawnRing(e.pos.x, e.pos.y, if (portal.isHellhound) 0xFFFF3322.toInt() else 0xFFAA44FF.toInt(), 0.28f, 8f, 58f)
+                        spawnRing(e.pos.x, e.pos.y, if (portal.isHellhound) 0xFFFF3322.toInt() else 0xFFFF963F.toInt(), 0.28f, 8f, 58f)
                     }
                 }
                 portals.releaseAt(idx)
@@ -1182,6 +1154,7 @@ class GameEngine(context: Context) {
     // =========================================================================
     private fun updateEnemies(dt: Float) {
         activeBoss = null
+        flow.update(map, player.pos)
         enemies.forEachActive { idx, e ->
             e.age += dt
             if (e.hitFlash > 0f) e.hitFlash = (e.hitFlash - dt * 5f).coerceAtLeast(0f)
@@ -1193,6 +1166,24 @@ class GameEngine(context: Context) {
             var dirX = dx / dist
             var dirY = dy / dist
             val toPlayerAngle = atan2(dy, dx)
+
+            if (e.recovery > 0f) {
+                e.recovery = (e.recovery - dt).coerceAtLeast(0f)
+                return@forEachActive
+            }
+            val routing = map.segmentHitsWallAxis(e.pos.x, e.pos.y, player.pos.x, player.pos.y, e.radius) != 0 &&
+                flow.waypoint(e.pos, waypoint)
+            if (routing) {
+                waypoint.sub(e.pos).normalize()
+                dirX = waypoint.x
+                dirY = waypoint.y
+                e.wallStuckTimer = 0f
+            } else if (e.flank != 0f && dist > 180f) {
+                waypoint.set(dx - dirY * e.flank * 135f + player.vel.x * 0.28f,
+                    dy + dirX * e.flank * 135f + player.vel.y * 0.28f).normalize()
+                dirX = waypoint.x
+                dirY = waypoint.y
+            }
 
             // If wall-blocked recently, blend tangential slide around corners/doorways
             if (e.wallStuckTimer > 0f) {
@@ -1231,7 +1222,7 @@ class GameEngine(context: Context) {
                     if (!e.isTelegraphing && !e.isCharging) {
                         e.vel.set(dirX * e.speed * 0.78f, dirY * e.speed * 0.78f)
                         e.angle = toPlayerAngle
-                        if (e.aiTimer <= 0f && dist < 700f) {
+                        if (!routing && e.aiTimer <= 0f && dist < 700f) {
                             e.isTelegraphing = true
                             e.aiTimer = if (e.isHellhound) 0.44f else 0.56f
                             e.targetAngle = toPlayerAngle
@@ -1297,7 +1288,6 @@ class GameEngine(context: Context) {
                     if (e.aiTimer <= 0f && dist < 560f) {
                         e.aiTimer = 3.2f
                         spawnRing(e.pos.x, e.pos.y, 0xFFFF6622.toInt(), 0.42f, 24f, 195f)
-                        grid.applyExplosiveForce(e.pos.x, e.pos.y, 260f, 320f)
                         for (k in 0 until 6) {
                             val a = e.angle + k * (PI.toFloat() / 3f)
                             spawnEnemyBullet(e.pos.x, e.pos.y, cos(a) * 310f, sin(a) * 310f, 0xFFFF6622.toInt(), 8.5f)
@@ -1310,16 +1300,16 @@ class GameEngine(context: Context) {
                     e.vel.x += (dirX * e.speed - e.vel.x) * (dt * 4.5f).coerceAtMost(1f)
                     e.vel.y += (dirY * e.speed - e.vel.y) * (dt * 4.5f).coerceAtMost(1f)
                     e.angle = toPlayerAngle
-                    e.phaseBlinkAlpha = 0.55f + 0.45f * sin(e.age * 11f)
+                    e.phaseBlinkAlpha = 0.75f + 0.25f * sin(e.age * 11f)
                     e.aiTimer -= dt
                     if (e.aiTimer <= 0f && dist > 230f && dist < 760f) {
                         e.aiTimer = 2.75f
                         val flankAng = toPlayerAngle + (if (rng.nextBoolean()) 0.72f else -0.72f)
                         val jumpDist = minOf(220f, dist - 165f).coerceAtLeast(80f)
                         spawnRing(e.pos.x, e.pos.y, 0xFF44FFEE.toInt(), 0.25f, 10f, 45f)
-                        e.pos.x += cos(flankAng) * jumpDist
-                        e.pos.y += sin(flankAng) * jumpDist
-                        map.resolveCircleWalls(e.pos, e.radius)
+                        waypoint.set(e.pos.x + cos(flankAng) * jumpDist, e.pos.y + sin(flankAng) * jumpDist)
+                        if (map.segmentHitsWallAxis(e.pos.x, e.pos.y, waypoint.x, waypoint.y, e.radius) == 0 &&
+                            !map.resolveCircleWalls(waypoint, e.radius)) e.pos.set(waypoint)
                         spawnRing(e.pos.x, e.pos.y, 0xFF44FFEE.toInt(), 0.30f, 10f, 65f)
                     }
                 }
@@ -1329,7 +1319,29 @@ class GameEngine(context: Context) {
                 }
             }
 
+            if (routing && !e.isCharging && !e.isTelegraphing) {
+                e.vel.set(dirX * e.speed, dirY * e.speed)
+            }
+            e.facing = when {
+                e.isTelegraphing || e.isCharging -> e.targetAngle
+                e.type == EnemyType.ORBITER || e.type == EnemyType.BOSS -> toPlayerAngle
+                e.vel.lenSq() > 1f -> e.vel.angle()
+                else -> e.facing
+            }
             e.pos.addScaled(e.vel, dt)
+            enemies.forEachActive { otherIndex, other ->
+                if (idx != otherIndex) {
+                    val ax = e.pos.x - other.pos.x
+                    val ay = e.pos.y - other.pos.y
+                    val gap = e.radius + other.radius
+                    val sq = ax * ax + ay * ay
+                    if (sq < gap * gap) {
+                        val scale = (1f - sq / (gap * gap)) * 13f * dt
+                        if (sq < 1f) e.pos.x += if (idx < otherIndex) -1f else 1f
+                        else e.pos.add(ax * scale, ay * scale)
+                    }
+                }
+            }
             val hitWall = map.resolveCircleWalls(e.pos, e.radius)
             if (hitWall) {
                 if (e.type == EnemyType.WANDERER) {
@@ -1349,15 +1361,38 @@ class GameEngine(context: Context) {
                     e.pos.x, e.pos.y, e.radius * 0.86f
                 )
             ) {
-                damagePlayer()
-                if (e.type != EnemyType.BOSS && e.type != EnemyType.BRUTE) {
-                    damageEnemy(idx, e, 999f, player.pos.x, player.pos.y, awardHitEssence = false)
+                val source = when (e.type) {
+                    EnemyType.MINI_CHASER -> DamageSource.PARASITE
+                    EnemyType.CHARGER -> if (e.isCharging) DamageSource.CHARGE else DamageSource.BITE
+                    EnemyType.BRUTE -> DamageSource.BRUTE
+                    EnemyType.BOSS -> DamageSource.BOSS
+                    else -> DamageSource.BITE
                 }
+                damagePlayer(source, e.pos.x, e.pos.y)
+                e.recovery = 0.65f
+                e.vel.set(0f, 0f)
+                e.isCharging = false
             }
         }
     }
 
     private fun updateBossAi(boss: Enemy, dt: Float, dirX: Float, dirY: Float, dist: Float, toPlayerAngle: Float) {
+        if (boss.isTelegraphing) {
+            boss.isTelegraphing = false
+            boss.isCharging = true
+            boss.aiTimer = 0.38f
+        }
+        if (boss.isCharging) {
+            boss.aiTimer -= dt
+            boss.vel.set(cos(boss.targetAngle) * 780f, sin(boss.targetAngle) * 780f)
+            if (boss.aiTimer <= 0f) {
+                hazards.obtain()?.init(boss.pos.x, boss.pos.y, false)
+                boss.isCharging = false
+                boss.aiTimer = 1.2f
+                boss.vel.set(0f, 0f)
+            }
+            return
+        }
         boss.angle += dt * (0.85f + boss.bossVariant * 0.18f)
         boss.shieldAngle -= dt * 1.25f
 
@@ -1379,7 +1414,7 @@ class GameEngine(context: Context) {
                 0 -> {
                     val spokes = (if (hpRatio < 0.5f) 14 else 10) + variant * 2
                     val base = boss.angle
-                    val col = if (variant == 1) 0xFF39FF14.toInt() else if (variant == 2) 0xFFAA44FF.toInt() else 0xFFFF2A85.toInt()
+                    val col = if (variant == 1) 0xFFB7CA5A.toInt() else if (variant == 2) 0xFFFF963F.toInt() else 0xFFE66B46.toInt()
                     for (i in 0 until spokes) {
                         val a = base + (i.toFloat() / spokes) * (2f * PI.toFloat())
                         spawnEnemyBullet(boss.pos.x, boss.pos.y, cos(a) * (340f + variant * 30f), sin(a) * (340f + variant * 30f), col, 9f)
@@ -1388,7 +1423,7 @@ class GameEngine(context: Context) {
                     boss.aiTimer = if (hpRatio < 0.5f) 1.25f else 1.60f
                 }
                 1 -> {
-                    val halfFan = if (variant == 1) 3 else 2
+                    val halfFan = if (variant == 2) 5 else 2
                     for (k in -halfFan..halfFan) {
                         val a = toPlayerAngle + k * 0.14f
                         spawnEnemyBullet(boss.pos.x, boss.pos.y, cos(a) * 465f, sin(a) * 465f, 0xFFFFAA00.toInt(), 8.5f)
@@ -1397,21 +1432,23 @@ class GameEngine(context: Context) {
                     boss.aiTimer = 1.30f
                 }
                 2 -> {
-                    spawnRing(boss.pos.x, boss.pos.y, 0xFFFF2A85.toInt(), 0.45f, 40f, 230f)
-                    grid.applyExplosiveForce(boss.pos.x, boss.pos.y, 340f, 380f)
+                    spawnRing(boss.pos.x, boss.pos.y, 0xFFE66B46.toInt(), 0.45f, 40f, 230f)
                     if (variant == 1) {
-                        // Coloso drops proximity mines around itself
+                        hazards.obtain()?.init(player.pos.x, player.pos.y, true)
+                    }
+                    if (variant == 2 || waveDirector.currentWave >= 20) {
+                        // El Coronel deploys mines. All variants gain this pattern in late rounds.
                         for (mAngle in 0 until 3) {
                             val a = boss.angle + mAngle * (2f * PI.toFloat() / 3f)
                             val mine = mines.obtain()
                             mine?.init(boss.pos.x + cos(a) * 95f, boss.pos.y + sin(a) * 95f)
                         }
-                    } else {
-                        val summonType = if (variant == 2) EnemyType.PHANTOM else EnemyType.MINI_CHASER
-                        for (s in -1..1 step 2) {
-                            val minion = enemies.obtain()
-                            minion?.init(summonType, boss.pos.x + s * 80f, boss.pos.y, 0.9f, 1.05f)
-                        }
+                    }
+                    if (variant == 0) {
+                        boss.vel.set(0f, 0f)
+                        boss.isTelegraphing = true
+                        boss.targetAngle = toPlayerAngle
+                        boss.recovery = 0.6f
                     }
                     boss.aiTimer = if (hpRatio < 0.5f) 1.55f else 2.10f
                 }
@@ -1427,6 +1464,26 @@ class GameEngine(context: Context) {
     // =========================================================================
     // MINES, PROJECTILES, EXPLOSIONS, TESLA CHAINING, PICKUPS
     // =========================================================================
+    private fun updateHazards(dt: Float) {
+        hazards.forEachActive { index, h ->
+            h.warning -= dt
+            if (h.warning > 0f) return@forEachActive
+            if (Vec2.distSq(player.pos.x, player.pos.y, h.pos.x, h.pos.y) <= h.radius * h.radius &&
+                map.segmentHitsWallAxis(h.pos.x, h.pos.y, player.pos.x, player.pos.y) == 0) {
+                damagePlayer(if (h.toxic) DamageSource.BULLET else DamageSource.BOSS, h.pos.x, h.pos.y)
+            }
+            h.remaining -= dt
+            if (h.remaining <= 0f) {
+                if (!h.toxic) {
+                    addShake(0.35f)
+                    spawnBurst(h.pos.x, h.pos.y, 0xffffb452.toInt(), 30, 470f)
+                    audio.play(SfxType.EXPLODE_SMALL, 0.8f)
+                }
+                hazards.releaseAt(index)
+            }
+        }
+    }
+
     private fun updateMines(dt: Float) {
         mines.forEachActive { idx, m ->
             if (m.armTimer > 0f) {
@@ -1444,12 +1501,11 @@ class GameEngine(context: Context) {
     private fun detonateMine(idx: Int, m: Mine) {
         spawnRing(m.pos.x, m.pos.y, 0xFFFFAA00.toInt(), 0.35f, 14f, m.blastRadius)
         spawnBurst(m.pos.x, m.pos.y, 0xFFFF6622.toInt(), 14, 280f)
-        grid.applyExplosiveForce(m.pos.x, m.pos.y, m.blastRadius * 1.4f, 380f)
         audio.play(SfxType.EXPLODE_SMALL, 0.7f)
         addShake(0.28f)
 
         if (!player.isInvulnerable && Vec2.distSq(player.pos.x, player.pos.y, m.pos.x, m.pos.y) <= m.blastRadius * m.blastRadius) {
-            damagePlayer()
+            damagePlayer(DamageSource.MINE, m.pos.x, m.pos.y)
         }
         mines.releaseAt(idx)
     }
@@ -1507,8 +1563,8 @@ class GameEngine(context: Context) {
 
             // Enemy hit checks
             if (!destroyed) {
-                enemies.forEachActive { eIdx, e ->
-                    if (destroyed) return@forEachActive
+                enemies.forEachActive hit@{ eIdx, e ->
+                    if (destroyed) return@hit
                     if (Collisions.circleIntersectsSegment(
                             e.pos.x, e.pos.y, e.radius + b.radius,
                             b.prevPos.x, b.prevPos.y, b.pos.x, b.pos.y
@@ -1564,7 +1620,7 @@ class GameEngine(context: Context) {
                     b.pos.x, b.pos.y, b.radius
                 )
             ) {
-                damagePlayer()
+                damagePlayer(DamageSource.BULLET, b.pos.x, b.pos.y)
                 enemyBullets.releaseAt(bIdx)
             }
         }
@@ -1574,7 +1630,6 @@ class GameEngine(context: Context) {
         val r = b.explosionRadius
         spawnRing(b.pos.x, b.pos.y, b.color, 0.32f, 12f, r)
         spawnBurst(b.pos.x, b.pos.y, b.color, 14, 300f)
-        grid.applyExplosiveForce(b.pos.x, b.pos.y, r * 1.45f, 380f)
         audio.play(SfxType.EXPLODE_SMALL, 0.55f, 0.12f)
         addShake(0.18f)
 
@@ -1635,7 +1690,7 @@ class GameEngine(context: Context) {
     ) {
         e.hp -= dmg
         e.hitFlash = 1f
-        spawnBurst(hitX, hitY, enemyColor(e.type), 4, 185f)
+        spawnBurst(hitX, hitY, if (settings.blood) 0xff8e3023.toInt() else 0xff96866b.toInt(), 4, 185f)
 
         // CoD Zombies dopamine: +10 Essence per hit!
         if (awardHitEssence) {
@@ -1656,6 +1711,7 @@ class GameEngine(context: Context) {
     }
 
     private fun killEnemy(idx: Int, e: Enemy) {
+        aftermath.down(e, runElapsedSec)
         val dpMult = if (player.doublePointsTimer > 0f) 2 else 1
         val pts = combo.registerKill(e.scoreValue) * dpMult
         val essenceGain = when (e.type) {
@@ -1665,7 +1721,7 @@ class GameEngine(context: Context) {
             EnemyType.SPLITTER, EnemyType.CHARGER -> 90
             EnemyType.MINI_CHASER -> 40
             else -> 70
-        } * dpMult
+        } * dpMult * (if (e.elite) 2 else 1)
 
         score += pts
         player.essence += essenceGain
@@ -1676,15 +1732,15 @@ class GameEngine(context: Context) {
         if (combo.multiplier >= lastComboMilestone + 4 || (combo.multiplier == 4 && lastComboMilestone < 4)) {
             lastComboMilestone = combo.multiplier
             val shout = when {
-                combo.multiplier >= 16 -> "¡MASACRE VECTORIAL x16!"
+                combo.multiplier >= 16 -> "¡MASACRE x16!"
                 combo.multiplier >= 12 -> "¡IMPARABLE x${combo.multiplier}!"
                 combo.multiplier >= 8 -> "¡FIEBRE LETAL x${combo.multiplier}!"
                 else -> "¡RACHA x${combo.multiplier}!"
             }
-            spawnFloatText(player.pos.x, player.pos.y - 54f, shout, 0xFFFFD500.toInt(), 1.15f, 1.32f)
+            spawnFloatText(player.pos.x, player.pos.y - 54f, shout, 0xFFFFB452.toInt(), 1.15f, 1.32f)
         }
 
-        val col = enemyColor(e.type)
+        val col = if (settings.blood) 0xff8e3023.toInt() else 0xff96866b.toInt()
         val isBoss = e.type == EnemyType.BOSS
 
         if (isBoss) {
@@ -1693,11 +1749,10 @@ class GameEngine(context: Context) {
             addShake(1.0f)
             audio.play(SfxType.EXPLODE_BIG, 1.0f, 0.03f)
             haptics.bombPulse()
-            grid.applyExplosiveForce(e.pos.x, e.pos.y, 680f, 1050f)
             spawnRing(e.pos.x, e.pos.y, 0xFFFFFFFF.toInt(), 0.70f, 30f, 460f)
             spawnRing(e.pos.x, e.pos.y, col, 0.80f, 20f, 350f)
             spawnBurst(e.pos.x, e.pos.y, col, 54, 540f)
-            announcePowerUp("${e.bossTitle()} DESTRUIDO", "+$essenceGain ESENCIA • BOTÍN LEGENDARIO", 0xFFFFD500.toInt())
+            announcePowerUp("${e.bossTitle()} DESTRUIDO", "+$essenceGain ESENCIA • BOTÍN LEGENDARIO", 0xFFFFB452.toInt())
             spawnPickup(e.pos.x - 42f, e.pos.y, PickupType.MAX_CHARGE)
             spawnPickup(e.pos.x + 42f, e.pos.y, PickupType.DOUBLE_POINTS)
             spawnPickup(e.pos.x, e.pos.y - 42f, PickupType.REPAIR_KIT)
@@ -1706,24 +1761,25 @@ class GameEngine(context: Context) {
             audio.play(SfxType.KILL_CONFIRM, 0.45f, 0.04f, killPitch)
             audio.play(SfxType.EXPLODE_SMALL, if (e.type == EnemyType.BRUTE) 0.8f else 0.48f, 0.12f)
             addShake(if (e.type == EnemyType.BRUTE) 0.34f else 0.14f)
-            grid.applyExplosiveForce(e.pos.x, e.pos.y, if (e.type == EnemyType.BRUTE) 310f else 195f, if (e.type == EnemyType.BRUTE) 420f else 265f)
             spawnRing(e.pos.x, e.pos.y, col, 0.30f, 10f, e.radius * 3.0f)
             spawnBurst(e.pos.x, e.pos.y, col, if (e.type == EnemyType.BRUTE) 28 else 15, 330f)
             val txt = if (player.doublePointsTimer > 0f) "+$essenceGain x2" else "+$essenceGain"
-            spawnFloatText(e.pos.x, e.pos.y - 12f, txt, if (player.instaKillTimer > 0f) 0xFF39FF14.toInt() else col, 0.72f, if (combo.multiplier >= 4) 1.05f else 0.90f)
+            spawnFloatText(e.pos.x, e.pos.y - 12f, txt, if (player.instaKillTimer > 0f) 0xFFB7CA5A.toInt() else col, 0.72f, if (combo.multiplier >= 4) 1.05f else 0.90f)
         }
 
         // Special death behaviors
         if (e.type == EnemyType.SPLITTER) {
             for (s in -1..1 step 2) {
+                if (enemies.activeCount + portals.activeCount >= waveDirector.currentPlan.maxConcurrent) break
                 val frag = enemies.obtain()
                 frag?.init(EnemyType.MINI_CHASER, e.pos.x + s * 18f, e.pos.y + s * 10f, 1f, 1f)
+                if (frag != null) map.resolveCircleWalls(frag.pos, frag.radius)
             }
         } else if (e.type == EnemyType.BOMBER) {
             val blast = 128f
             spawnRing(e.pos.x, e.pos.y, 0xFFFF8800.toInt(), 0.34f, 16f, blast)
             if (!player.isInvulnerable && Vec2.distSq(player.pos.x, player.pos.y, e.pos.x, e.pos.y) <= blast * blast) {
-                damagePlayer()
+                damagePlayer(DamageSource.BLAST, e.pos.x, e.pos.y)
             }
         }
 
@@ -1749,31 +1805,21 @@ class GameEngine(context: Context) {
         enemies.releaseAt(idx)
     }
 
-    private fun damagePlayer() {
-        if (player.isInvulnerable) return
-        player.invulnTimer = GameConfig.PLAYER_HURT_INVULN
-        player.hurtFlash = 1f
-        player.shieldRegenTimer = 0f
+    private fun damagePlayer(source: DamageSource, x: Float, y: Float) {
+        val amount = (source.base * waveDirector.currentPlan.damageScale + 0.5f).toInt()
+        if (!player.applyDamage(amount, source)) return
+        player.hitFrom = atan2(y - player.pos.y, x - player.pos.x)
         damageFlash = 0.85f
         hitStopTimer = 0.055f
         addShake(0.75f)
         combo.onPlayerDamaged()
         audio.play(SfxType.DAMAGE, 0.95f, 0.04f)
         haptics.hurtPulse()
-        grid.applyExplosiveForce(player.pos.x, player.pos.y, 350f, 520f)
         spawnRing(player.pos.x, player.pos.y, 0xFFFF2244.toInt(), 0.45f, 22f, 190f)
         spawnBurst(player.pos.x, player.pos.y, 0xFFFF4466.toInt(), 22, 360f)
 
-        if (player.shield > 0) {
-            player.shield--
-            spawnFloatText(player.pos.x, player.pos.y - 34f, "ESCUDO -1", 0xFF44AAFF.toInt(), 0.9f, 1.1f)
-        } else {
-            player.lives--
-            spawnFloatText(player.pos.x, player.pos.y - 34f, "DAÑO CRÍTICO", 0xFFFF3355.toInt(), 1.0f, 1.2f)
-            if (player.lives <= 0) {
-                triggerGameOver()
-            }
-        }
+        spawnFloatText(player.pos.x, player.pos.y - 34f, "-$amount", 0xFFFFB452.toInt(), 0.9f, 1.1f)
+        if (player.health <= 0) triggerGameOver()
     }
 
     private fun triggerGameOver() {
@@ -1842,22 +1888,22 @@ class GameEngine(context: Context) {
             PickupType.OVERDRIVE -> {
                 audio.play(SfxType.UPGRADE, 0.8f, 0.04f)
                 player.overdriveTimer = 7.0f
-                spawnFloatText(p.pos.x, p.pos.y, "OVERDRIVE!", p.type.color, 1.0f, 1.2f)
+                spawnFloatText(p.pos.x, p.pos.y, "¡ADRENALINA!", p.type.color, 1.0f, 1.2f)
             }
             PickupType.SHIELD_ORB -> {
                 audio.play(SfxType.PICKUP, 0.7f, 0.06f)
-                player.shield = (player.shield + 1).coerceAtMost(player.maxShield)
-                spawnFloatText(p.pos.x, p.pos.y, "+1 ESCUDO", p.type.color)
+                player.restorePlate()
+                spawnFloatText(p.pos.x, p.pos.y, "+1 PLACA", p.type.color)
             }
             PickupType.BOMB_CHARGE -> {
                 audio.play(SfxType.PICKUP, 0.75f, 0.05f)
                 player.bombs = (player.bombs + 1).coerceAtMost(player.maxBombs)
-                spawnFloatText(p.pos.x, p.pos.y, "+1 BOMBA EMP", p.type.color)
+                spawnFloatText(p.pos.x, p.pos.y, "+1 GRANADA", p.type.color)
             }
             PickupType.REPAIR_KIT -> {
                 audio.play(SfxType.BUY_SUCCESS, 0.75f, 0.04f)
-                player.lives = (player.lives + 1).coerceAtMost(player.maxLives)
-                spawnFloatText(p.pos.x, p.pos.y, "+1 VIDA", p.type.color)
+                player.heal(35)
+                spawnFloatText(p.pos.x, p.pos.y, "+35 HP", p.type.color)
             }
             PickupType.INSTA_KILL -> {
                 audio.play(SfxType.UPGRADE, 0.95f, 0.02f, 1.2f)
@@ -1877,11 +1923,11 @@ class GameEngine(context: Context) {
             PickupType.MAX_CHARGE -> {
                 audio.play(SfxType.POWER_ON, 0.9f, 0.02f)
                 haptics.dashPulse()
-                player.shield = player.maxShield
+                player.armor = player.maxArmor
                 player.bombs = (player.bombs + 1).coerceAtMost(player.maxBombs)
                 player.dashCooldown.reset()
                 player.overdriveTimer = maxOf(player.overdriveTimer, 4.5f)
-                announcePowerUp("¡CARGA MÁXIMA!", "ESCUDO FULL • +1 EMP • OVERDRIVE", p.type.color)
+                announcePowerUp("¡CARGA MÁXIMA!", "BLINDAJE COMPLETO • GRANADA • ADRENALINA", p.type.color)
             }
         }
     }
@@ -1910,8 +1956,9 @@ class GameEngine(context: Context) {
     }
 
     private fun updateCamera(dt: Float) {
-        val leadX = player.pos.x + input.aimX * 72f
-        val leadY = player.pos.y + input.aimY * 50f
+        val zoom = minOf(screenW / 1344f, screenH / 756f).coerceIn(0.50f, 1.95f)
+        val leadX = player.pos.x + input.aimX * minOf(72f, screenW * 0.06f / zoom)
+        val leadY = player.pos.y + input.aimY * minOf(48f, screenH * 0.06f / zoom)
         val smooth = (dt * 8.0f).coerceAtMost(1f)
         camPos.x += (leadX - camPos.x) * smooth
         camPos.y += (leadY - camPos.y) * smooth
@@ -1926,7 +1973,8 @@ class GameEngine(context: Context) {
     }
 
     private fun spawnBurst(x: Float, y: Float, color: Int, count: Int, maxSpeed: Float) {
-        for (i in 0 until count) {
+        val visibleCount = count * (settings.quality + 1) / 3
+        for (i in 0 until visibleCount) {
             val p = particles.obtain() ?: break
             val ang = rng.nextFloat() * 2f * PI.toFloat()
             val spd = (0.25f + rng.nextFloat() * 0.75f) * maxSpeed
@@ -1959,34 +2007,6 @@ class GameEngine(context: Context) {
     private fun spawnFloatText(x: Float, y: Float, text: String, color: Int, life: Float = 0.85f, scale: Float = 1f) {
         val ft = floatTexts.obtain() ?: return
         ft.init(x, y, text, color, life, scale)
-    }
-
-    private fun seedMenuAmbientParticles() {
-        for (i in 0 until 28) {
-            val p = particles.obtain() ?: break
-            p.initSpark(
-                rng.nextFloat() * GameConfig.ARENA_WIDTH,
-                rng.nextFloat() * GameConfig.ARENA_HEIGHT,
-                (rng.nextFloat() - 0.5f) * 60f,
-                (rng.nextFloat() - 0.5f) * 60f,
-                if (i % 2 == 0) 0xFF00F0FF.toInt() else 0xFFFF2A85.toInt(),
-                2.5f + rng.nextFloat() * 2f,
-                3.5f
-            )
-        }
-    }
-
-    fun enemyColor(type: EnemyType): Int = when (type) {
-        EnemyType.CHASER -> 0xFFFF2A85.toInt()
-        EnemyType.WANDERER -> 0xFF55FF44.toInt()
-        EnemyType.SPLITTER -> 0xFFFF8822.toInt()
-        EnemyType.CHARGER -> 0xFFFF2233.toInt()
-        EnemyType.ORBITER -> 0xFFBB55FF.toInt()
-        EnemyType.BOMBER -> 0xFFFFDD22.toInt()
-        EnemyType.MINI_CHASER -> 0xFFFFAA44.toInt()
-        EnemyType.BRUTE -> 0xFFFF5511.toInt()
-        EnemyType.PHANTOM -> 0xFF33FFEE.toInt()
-        EnemyType.BOSS -> 0xFFFF1177.toInt()
     }
 
     fun render(canvas: Canvas) {

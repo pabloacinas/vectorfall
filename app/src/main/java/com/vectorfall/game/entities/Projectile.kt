@@ -15,7 +15,7 @@ class Projectile {
     var chainTargets: Int = 0
     var isWonder: Boolean = false
     var isPackAPunched: Boolean = false
-    var color: Int = 0xFF00F0FF.toInt()
+    var color: Int = 0xFFE7E2D3.toInt()
     var isEnemy: Boolean = false
 
     fun init(
