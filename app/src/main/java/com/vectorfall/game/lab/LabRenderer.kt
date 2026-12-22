@@ -52,7 +52,7 @@ internal class LabRenderer(private val assets: AssetManager, private val world: 
         val program = glCreateProgram()
         val vertex = shader(GL_VERTEX_SHADER, """
             uniform mat4 model, camera;
-            uniform float mode;
+            uniform mediump float mode;
             attribute vec3 position, normal, color;
             varying mediump vec3 lit, pos, rawColor;
             varying mediump vec2 ndc;
@@ -168,12 +168,12 @@ internal class LabRenderer(private val assets: AssetManager, private val world: 
         if (isHelix) {
             val aspect = w.toFloat() / max(1, h).toFloat()
             val fov = if (aspect < 1.65f) 34f else 31f
-            val dist = if (aspect < 1.65f) 28.5f else 26.8f
+            val dist = if (aspect < 1.65f) 24.5f else 22.8f
             Matrix.perspectiveM(projection,0,fov,aspect,1f,90f)
             Matrix.setLookAtM(
                 view,0,
-                0f, 0.95f + dist * HELIX_TILT_SIN, dist * HELIX_TILT_COS,
-                0f, 0.95f, -0.15f,
+                0f, 1.05f + dist * HELIX_TILT_SIN, dist * HELIX_TILT_COS,
+                0f, 1.05f, -0.10f,
                 0f, 1f, 0f
             )
         } else {

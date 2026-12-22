@@ -24,3 +24,9 @@ Los dos generadores se ejecutan desde la raíz con Python 3, NumPy y Pillow. No 
 Los nueve GLB en `app/src/main/assets/models3d/` son modelos originales procedurales generados con Blender 4.3.2 para VECTORFALL. Geometría, paleta por vértice, pivotes y movimientos definidos en [generate_assets.py](../tools/blender/generate_assets.py). Sin modelos, texturas, imágenes generativas ni bibliotecas de animaciones de terceros. [Inventario](../tools/blender/asset_manifest.json).
 
 Las vistas en `docs/screens/3d-slice/` proceden de esos GLB. Cycles produjo los renders y ImageMagick montó la hoja de contacto con DejaVu Sans Bold del sistema. La vista técnica sala-mesa.png se obtuvo con Mesa y los shaders del proyecto. Ninguna vista se empaqueta en el APK.
+
+## Laboratorio 3D · Complejo Hélix
+
+Los nueve GLB adicionales (`helix_floor.glb`, `helix_lane.glb`, `helix_wall.glb`, `helix_gate.glb`, `helix_capsule.glb`, `helix_console.glb`, `helix_purge.glb`, `helix_crate.glb`, `helix_zombie.glb`) en `app/src/main/assets/models3d/` son modelos originales procedurales generados con Blender 4.0.2 mediante [generate_assets.py](../tools/blender/generate_assets.py), reutilizando la paleta clínica y `ceniza.glb` sin modelos, texturas ni imágenes externas. [Inventario](../tools/blender/asset_manifest.json).
+
+Las vistas en `docs/screens/3d-slice-helix/` proceden de esos GLB: Cycles produjo los renders individuales y `sala-blender.png`, ImageMagick montó `contacto.png` con DejaVu Sans Bold, y `sala-mesa.png` se obtuvo con Mesa ES 2.0 usando los shaders exactos de `LabRenderer.kt`. Ninguna vista se empaqueta en el APK.

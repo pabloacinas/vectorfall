@@ -37,3 +37,30 @@ Cada modelo comparte un VBO entre instancias. El lector está limitado al format
 - Se comprobó el enlace de los shaders y el dibujo en Mesa. Sin emulador ni dispositivo Android disponible. Queda probar arranque, controles, pausa, salida, legibilidad y fluidez en el teléfono. En el Galaxy S25 conviene comparar FPS y temperatura con el modo 2D tras varias repeticiones.
 
 Recomiendo probar esta sala en hardware antes de ampliar el kit. La silueta y el volumen se distinguen en la vista técnica. El coste de varias decenas de enemigos y la comodidad al apuntar siguen abiertos.
+
+---
+
+# Laboratorio 3D · Complejo Hélix
+
+En el menú principal elige **LAB 3D · COMPLEJO HÉLIX** junto a **LAB 3D · BÚNKER 17**. Reutiliza el mismo cargador GLB (`KitMesh`), simulación planar XZ (`LabWorld`) y renderizador OpenGL ES 2.0 (`LabRenderer`), añadiendo:
+
+- **Cámara 2.5D en perspectiva suave** (31°–34° FOV, inclinación de 38°) y escala `1.18×` en actores (`ceniza.glb` reutilizado y `helix_zombie.glb`).
+- **Iluminación clínica y atmósfera**: luz clave azul fría, reflejo cian, realce emisivo en elementos cian/alarma, foco rojo en la compuerta norte, oclusión ambiental en bordes suelo-muro, niebla de distancia y viñeta sutil.
+- **Estación de purga interactiva** (`helix_purge`, centro de la sala): al acercarse y pulsar **ACTIVAR PURGA [X]** (táctil, botón `X` en mando o `E`/`F` en teclado), lanza una onda criogénica que ralentiza al 15 % e impide atacar a los zombis cercanos durante 4 segundos, con 14 segundos de recarga y feedback visual de congelación.
+- **Animaciones de `helix_zombie`**: usa exactamente el mismo esquema de nodos rígidos con pivotes raíz (`Torso`, `Head`, `LegR`, `LegL`, `ArmR`, `ArmL`) y tres clips (`Idle` 2,0 s, `Walk` 0,8 s, `Attack` 0,62 s) con 17 claves uniformes de rotación local Z interpoladas linealmente en `KitMesh.draw`.
+
+![Vista técnica de Complejo Hélix con los shaders del laboratorio](../../docs/screens/3d-slice-helix/sala-mesa.png)
+
+Vista técnica independiente obtenida en Linux con Mesa ES 2.0 (960 × 540) cargando los GLB en pose base y los shaders exactos de `LabRenderer.kt`. No es una captura de Android y no incluye HUD ni animaciones.
+
+![Hoja de contacto de Complejo Hélix en Blender](../../docs/screens/3d-slice-helix/contacto.png)
+
+[Previsualización de Complejo Hélix en Cycles](../../docs/screens/3d-slice-helix/sala-blender.png) (render offline de Blender Cycles; la iluminación y sombras difieren del visor GLES).
+
+## Cambios mínimos del pipeline y verificación
+
+- `setup_cloud.sh` añade `python3-numpy` (omitido por `--no-install-recommends` en Ubuntu 24.04 y requerido por `io_scene_gltf2` en `render_previews.py`) y relaja el mínimo de versión a Blender `>= 4.0.0` (probado en Ubuntu 24.04 con Blender 4.0.2).
+- `render_previews.py` deja vacío `ShaderNodeVertexColor.layer_name` para usar el atributo activo de color por vértice en cualquier versión de Blender 4.x y genera ambas carpetas (`3d-slice/` y `3d-slice-helix/`).
+- **Inventario total**: 18 modelos GLB (`9` Búnker: 6 000 triángulos / 539 876 bytes; `9` Hélix: 8 892 triángulos / 767 552 bytes; total: **14 892 triángulos únicos** y **1 307 428 bytes**).
+- **Tests y APK**: 44 pruebas JVM en verde (incluyendo 6 en `LabWorldTest` con colisiones, purga de 4 s, recarga y limpieza de sala). APK debug local de **26 484 073 bytes**, firma v2 y `zipalign` verificados, permiso único `VIBRATE`.
+- **Pendiente en hardware real**: rendimiento (FPS), temperatura, precisión de controles táctiles/mando en perspectiva 38°, legibilidad del botón contextual de purga y comportamiento tras pausa/reanudación en Android (Galaxy S25).

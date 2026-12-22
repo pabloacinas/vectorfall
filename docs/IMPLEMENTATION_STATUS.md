@@ -1,3 +1,14 @@
+# Laboratorio 3D · Complejo Hélix
+
+Rama `gemini/helix-3d-blender-lab` sobre `a3e1383` (`codex/vectorfall-3d-blender-slice`). Reutiliza el pipeline de Blender y el visor OpenGL ES 2.0 de Búnker 17 sin modificar el modo 2D, el paquete, la firma ni los permisos.
+
+- Kit procedural ampliado a 18 GLB (9 de Búnker 17 + 9 de Complejo Hélix; 14 892 triángulos únicos y 1 307 428 bytes totales) regenerados desde `tools/blender/generate_assets.py` en Blender 4.0.2 (Ubuntu 24.04) tras añadir `python3-numpy` y compatibilidad Blender `>= 4.0` en `setup_cloud.sh`.
+- `LabActivity` y el menú principal ofrecen ambos accesos (`LAB 3D · BÚNKER 17` y `LAB 3D · COMPLEJO HÉLIX`). Hélix incorpora cámara 2.5D en perspectiva (38°), iluminación clínica azul/cian con contraste rojo de alarma, emisivos, AO en bordes suelo-muro y estación de purga interactiva (congelación/ralentización de 4 s y 14 s de recarga).
+- Compilación y 44 pruebas JVM en verde (6 en `LabWorldTest`). APK debug de 26 484 073 bytes con firma v2 y `zipalign` verificados. Enlazado GLSL ES 2.0 y encuadre comprobados en Mesa ES 2.0 (`docs/screens/3d-slice-helix/sala-mesa.png`, lo que permitió corregir la precisión del uniform `mode` en el vertex shader).
+- Pendiente en hardware real (Galaxy S25): FPS, temperatura, respuesta táctil y de mando con cámara en perspectiva, claridad del botón de purga y retorno desde segundo plano.
+
+---
+
 # Sectores y estaciones
 
 Base `df44ea3` de main, con Supervivencia 2.0 integrada. Los mapas se definen en `maps/SectorLayout.kt`. Cada dígito representa un sector, cada punto indica una celda inaccesible y cada celda mide 320 unidades. Las puertas se colocan en los límites entre sectores.
