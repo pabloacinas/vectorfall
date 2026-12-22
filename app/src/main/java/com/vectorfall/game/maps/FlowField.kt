@@ -5,8 +5,8 @@ import com.vectorfall.game.math.Vec2
 /** Shared breadth-first route to the operator. Rebuild solids only when the layout changes. */
 class FlowField {
     private val step = 40f
-    private val stride = 94
-    private val solid = BooleanArray(stride * 58)
+    private val stride = (MapId.entries.maxOf { it.width } / step).toInt() + 2
+    private val solid = BooleanArray(stride * ((MapId.entries.maxOf { it.height } / step).toInt() + 2))
     private val next = IntArray(solid.size)
     private val queue = IntArray(solid.size)
     private val offsets = intArrayOf(-stride, stride, -1, 1)

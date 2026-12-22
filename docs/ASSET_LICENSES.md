@@ -7,6 +7,10 @@ Todo el material se incluye localmente. Esta versión incorpora arte generado pa
 | cover.png | Imagen generada con OpenAI para esta implementación | Portada del operador ante el refugio, escalada al tamaño de la pantalla |
 | sectors.png | Imagen generada con OpenAI | Tres panoramas horizontales, selección por región |
 | surfaces.png | Imagen generada con OpenAI | Tres muestras verticales repetidas en espejo sobre el suelo |
+| sector-kit.png | Generado con OpenAI para el juego | 4 × 4, equipos, dispensadores y coberturas |
+| ground-kit.png | Generado con OpenAI para el juego | 4 × 4, estaciones, botiquín y detalles de suelo |
+| emblems.png | Generado con OpenAI para el juego | 4 × 4, ventajas y recogibles |
+| arsenal.png | Generado con OpenAI para el juego | 2 × 4, siete armas y cuchillo |
 | props.png | Imagen generada con OpenAI | Nueve objetos con transparencia en matriz 3 × 3 |
 | operators.png y floor0.jpg a floor2.jpg | Gráficos originales producidos con tools/atlas.py | Atlas y terrenos de calidad baja |
 | field0.wav a field15.wav | Síntesis original de tools/sound.py | PCM mono a 24 kHz. Armas 0–6, latido 7, paso 8, puerta 9, sirena 10, infectado 11, jefes 12–14 y señal de radio 15 |

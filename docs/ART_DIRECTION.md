@@ -6,11 +6,19 @@ La silueta del operador, la dirección del arma y el aviso de un ataque tienen p
 
 | Sector | Material | Elementos sólidos | Luz |
 |---|---|---|---|
-| Búnker 17 | Hormigón, rodadas y señalización amarilla | Cajas, sacos y generadores | Rojo de emergencia y ámbar |
-| Complejo Hélix | Losetas de laboratorio y rejillas | Ventiladores, depósitos y material sanitario | Azul frío |
-| Osario | Losas partidas, tierra y musgo | Lápidas, columnas y osarios | Luz cálida y niebla baja |
+| Búnker 17 | Hormigón, rodadas y señalización amarilla | Blindados y carretillas | Rojo de emergencia y ámbar |
+| Complejo Hélix | Losetas de laboratorio y rejillas | Cápsulas y consolas clínicas | Azul frío |
+| Osario | Losas partidas, tierra y musgo | Sarcófagos, estatuas y restos óseos | Luz cálida y niebla baja |
 
 ![Combate en Hélix](screens/helix.png)
+
+## Identidad de las estaciones
+
+La mesa naranja lleva una llave inglesa y el banco de potencia tiene tres chevrones violetas. El cajón aleatorio lleva una interrogación, el suministro enseña cartuchos y los alijos llevan una insignia. Los dispensadores muestran la primera ventaja y rotulan ambas. El catálogo y el HUD comparten los emblemas. Los pictogramas de las cuatro parejas son escudo y corazón, cargador y mochila, dos balas y cruz sanitaria, bota y granada.
+
+![Ventajas](screens/ventajas.png)
+
+Los planos de [Búnker](screens/plano-bunker.png), [Hélix](screens/plano-helix.png) y [Osario](screens/plano-osario.png) se dibujan a partir de la geometría de colisión. Los recursos de suelo son decorativos. Evita representar peligros activos con ellos.
 
 ## Producción
 
