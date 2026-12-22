@@ -2,6 +2,8 @@
 
 Juego de supervivencia zombi con cámara cenital para Android. Controla a CENIZA-1, un operador enviado a contener el brote en tres instalaciones. Lucha por rondas, abre compuertas y activa el generador para mejorar tus armas. Kotlin nativo, horizontal, sin anuncios, cuentas, red ni telemetría.
 
+En la rama experimental, entra en **Laboratorio 3D** desde el menú principal. [Controles, vistas y regeneración con Blender](tools/blender/README.md). El APK de esta prueba está en el artefacto `vectorfall-debug` del PR.
+
 ![Operación Ceniza](docs/screens/bunker.png)
 
 ## Descargar para Android

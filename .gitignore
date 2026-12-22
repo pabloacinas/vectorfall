@@ -10,3 +10,5 @@ local.properties
 *.keystore
 *.iml
 .DS_Store
+__pycache__/
+*.pyc

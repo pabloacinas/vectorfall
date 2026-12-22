@@ -1,0 +1,9 @@
+# model x z yawDegrees width depth
+crate -3.4 -1.65 0 1.44 1.44
+crate 3.4 -1.65 0 1.44 1.44
+crate -3.4 1.65 0 1.44 1.44
+crate 3.4 1.65 0 1.44 1.44
+terminal -5.1 -4.25 0 1.34 1.0
+barrel 5.55 -4.15 0 0.84 0.84
+barrel 6.46 -3.94 0 0.84 0.84
+barrel -6.68 3.85 0 0.84 0.84

@@ -59,11 +59,20 @@ class GameRenderer(context: android.content.Context) {
     private val tmpRect = RectF()
     private val minimapRect = RectF()
     private val rng = Random(1337)
+    private var activeCam3D: com.vectorfall.game.render3d.Camera3D? = null
+    private val tmpPt = FloatArray(2)
+    private val capPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+        textAlign = Paint.Align.CENTER
+        setShadowLayer(4f, 1f, 2f, Color.BLACK)
+    }
 
     // Interactive UI button hitboxes (read by GameEngine)
     val menuPlayRect = RectF()
     val menuHowToRect = RectF()
     val menuSettingsRect = RectF()
+    val menuLabRect = RectF()
+    val menuHelixLabRect = RectF()
     val backBtnRect = RectF()
 
     val mapCardRects = arrayOf(RectF(), RectF(), RectF())
@@ -115,6 +124,10 @@ class GameRenderer(context: android.content.Context) {
 
         for (button in arrayOf(menuPlayRect, menuSettingsRect, menuHowToRect))
             button.offset(-screenW * 0.23f, -screenH * 0.05f)
+        menuLabRect.set(menuHowToRect)
+        menuLabRect.offset(btnW * 1.08f, 0f)
+        menuHelixLabRect.set(menuSettingsRect)
+        menuHelixLabRect.offset(btnW * 1.08f, 0f)
 
         // Shared back button
         val backW = (screenW * 0.18f).coerceIn(220f, 320f)
@@ -309,6 +322,196 @@ class GameRenderer(context: android.content.Context) {
             GameState.GAME_OVER -> drawGameOverOverlay(canvas, engine)
             GameState.SETTINGS -> drawSettingsOverlay(canvas, engine)
         }
+    }
+
+    /**
+     * Draws transparent HUD, menus, shops, guide, post-processing flashes, and
+     * 3D-projected world captions over the live OpenGL ES 2.0 GLSurfaceView.
+     */
+    fun render3DOverlay(canvas: Canvas, engine: GameEngine, camera3D: com.vectorfall.game.render3d.Camera3D) {
+        val isWorldActive = engine.state == GameState.PLAYING || engine.state == GameState.PAUSED ||
+            engine.state == GameState.SHOP || engine.state == GameState.GAME_OVER
+
+        zoom = minOf(screenW / 1344f, screenH / 756f).coerceIn(0.50f, 1.95f)
+        cameraX = engine.camPos.x
+        cameraY = engine.camPos.y
+
+        if (!isWorldActive) {
+            canvas.drawColor(Color.rgb(5, 7, 14))
+            val factor = maxOf(screenW / atlas.cover.width, screenH / atlas.cover.height)
+            val h = atlas.cover.height * factor
+            tmpRect.set(screenW - atlas.cover.width * factor, (screenH - h) / 2, screenW, (screenH + h) / 2)
+            canvas.drawBitmap(atlas.cover, null, tmpRect, null)
+            canvas.drawRect(0f, 0f, screenW, screenH, vignettePaint)
+        } else {
+            activeCam3D = camera3D
+            if (engine.state == GameState.PLAYING || engine.state == GameState.PAUSED) {
+                drawWorldCaptions3D(canvas, engine, camera3D)
+            }
+            canvas.drawRect(0f, 0f, screenW, screenH, vignettePaint)
+        }
+
+        try {
+            if (isWorldActive && engine.waveDirector.currentPlan.isHellhoundWave) {
+                val pulse = 0.5f + 0.5f * sin(engine.uiAnimTime * 4.5f)
+                strokePaint.color = Color.argb((42 + pulse * 38).toInt(), 255, 30, 20)
+                strokePaint.strokeWidth = 28f
+                canvas.drawRect(0f, 0f, screenW, screenH, strokePaint)
+            }
+            if (isWorldActive && engine.feverGlow > 0.05f) {
+                val auraCol = if (engine.player.instaKillTimer > 0f) 0xFFB7CA5A.toInt() else engine.map.mapId.accentColor
+                val pulse = 0.65f + 0.35f * sin(engine.uiAnimTime * 8f)
+                strokePaint.color = auraCol
+                strokePaint.alpha = (engine.feverGlow * pulse * 95f).toInt().coerceIn(0, 120)
+                strokePaint.strokeWidth = 14f + engine.feverGlow * 14f
+                canvas.drawRect(0f, 0f, screenW, screenH, strokePaint)
+            }
+            if (engine.damageFlash > 0.01f) {
+                fillPaint.color = Color.argb((engine.damageFlash * 115f).toInt().coerceIn(0, 150), 255, 24, 58)
+                canvas.drawRect(0f, 0f, screenW, screenH, fillPaint)
+            }
+            if (engine.bombFlash > 0.01f) {
+                fillPaint.color = Color.argb((engine.bombFlash * 155f).toInt().coerceIn(0, 180), 210, 245, 255)
+                canvas.drawRect(0f, 0f, screenW, screenH, fillPaint)
+            }
+            if (engine.nukeFlash > 0.01f) {
+                fillPaint.color = Color.argb((engine.nukeFlash * 205f).toInt().coerceIn(0, 220), 255, 240, 200)
+                canvas.drawRect(0f, 0f, screenW, screenH, fillPaint)
+            }
+            if (engine.map.powerOnFlash > 0.01f) {
+                fillPaint.color = Color.argb((engine.map.powerOnFlash * 115f).toInt().coerceIn(0, 130), 255, 240, 90)
+                canvas.drawRect(0f, 0f, screenW, screenH, fillPaint)
+            }
+
+            when (engine.state) {
+                GameState.MAIN_MENU -> drawMainMenu(canvas, engine)
+                GameState.MAP_SELECT -> drawMapSelect(canvas, engine)
+                GameState.TRAINING_PROMPT, GameState.HOW_TO_PLAY -> drawHowToPlay(canvas, engine)
+                GameState.PLAYING -> {
+                    drawOffscreenEnemyPointers(canvas, engine)
+                    drawGameplayHud(canvas, engine)
+                }
+                GameState.PAUSED -> {
+                    drawGameplayHud(canvas, engine)
+                    if (engine.guide) drawHowToPlay(canvas, engine) else drawPauseOverlay(canvas, engine)
+                }
+                GameState.SHOP -> drawShop(canvas, engine)
+                GameState.GAME_OVER -> drawGameOverOverlay(canvas, engine)
+                GameState.SETTINGS -> drawSettingsOverlay(canvas, engine)
+            }
+        } finally {
+            activeCam3D = null
+        }
+    }
+
+    private fun drawCaptionPill(canvas: Canvas, x: Float, y: Float, title: String, status: String, ready: Boolean, s: Float) {
+        capPaint.textSize = (16f * s).coerceIn(11f, 22f)
+        val width = maxOf(capPaint.measureText(title), capPaint.measureText(status)) * 0.5f + 10f * s
+        tmpRect.set(x - width, y - 24f * s, x + width, y + 16f * s)
+        fillPaint.color = 0xcf111310.toInt()
+        canvas.drawRoundRect(tmpRect, 4f * s, 4f * s, fillPaint)
+        capPaint.color = Color.WHITE
+        canvas.drawText(title, x, y - 6f * s, capPaint)
+        capPaint.color = if (ready) 0xffffbf63.toInt() else 0xffff7e64.toInt()
+        canvas.drawText(status, x, y + 11f * s, capPaint)
+    }
+
+    private fun drawWorldCaptions3D(canvas: Canvas, engine: GameEngine, cam: com.vectorfall.game.render3d.Camera3D) {
+        val m = engine.map
+        val s = (screenH / 1080f).coerceIn(0.65f, 1.35f) * 1.05f
+
+        // Closed doors
+        for (d in m.doors) {
+            if (d.isOpen || !cam.isVisibleSim(d.centerX, d.centerY, 180f)) continue
+            if (cam.project(d.centerX, 2.35f, d.centerY, screenW, screenH, tmpPt)) {
+                drawCaptionPill(canvas, tmpPt[0], tmpPt[1], d.label, "${d.cost} PTS", engine.player.essence >= d.cost, s)
+            }
+        }
+
+        // Stations in unlocked zones
+        for (st in m.interactables) {
+            if (!m.isZoneUnlocked(st.zoneId) || !cam.isVisibleSim(st.x, st.y, 120f)) continue
+            val ready = (!st.requiresPower || m.powerOn) && st.cooldownTimer <= 0f
+            val text = when {
+                st.kind == InteractableKind.POWER_SWITCH && m.powerOn -> "EN LÍNEA"
+                st.kind == InteractableKind.SALVAGE -> if (st.used) "AGOTADO" else "ABRIR GRATIS"
+                st.kind == InteractableKind.SUPPLY -> "MUNICIÓN • PLACAS"
+                st.kind == InteractableKind.WORKBENCH -> "MODIFICAR ARMA"
+                st.perkType != null && ready -> "VER VENTAJAS"
+                st.kind == InteractableKind.PACK_A_PUNCH && ready -> "VER POTENCIA"
+                st.kind == InteractableKind.WALL_WEAPON -> "ARMA • MUNICIÓN"
+                st.boxPhase == com.vectorfall.game.maps.BoxPhase.ROLLING -> st.boxDisplayWeapon.displayName
+                st.boxPhase == com.vectorfall.game.maps.BoxPhase.READY -> st.boxResultWeapon.displayName
+                st.cooldownTimer > 0f -> "${kotlin.math.ceil(st.cooldownTimer).toInt()} s"
+                !ready -> "SIN ENERGÍA"
+                st.cost == 0 -> "ACTIVAR"
+                else -> "${st.cost} PTS"
+            }
+            val title = if (st.perkType == null) st.label else st.label + " / " +
+                PerkType.entries[st.perkType.ordinal + 4].title
+            if (cam.project(st.x, 2.25f, st.y, screenW, screenH, tmpPt)) {
+                drawCaptionPill(canvas, tmpPt[0], tmpPt[1], title, text, ready && (!st.used || st.kind == InteractableKind.POWER_SWITCH), s)
+            }
+        }
+
+        // Zombies drop pickup labels
+        engine.pickups.forEachActive { _, p ->
+            if (!p.type.isZombiesDrop || !cam.isVisibleSim(p.pos.x, p.pos.y, 80f)) return@forEachActive
+            if (cam.project(p.pos.x, 1.35f, p.pos.y, screenW, screenH, tmpPt)) {
+                capPaint.textSize = (17f * s).coerceIn(12f, 24f)
+                capPaint.color = p.type.color
+                canvas.drawText(p.type.label, tmpPt[0], tmpPt[1], capPaint)
+            }
+        }
+
+        // Active / aimed grenade labels
+        if (engine.input.aiming) {
+            val g = engine.grenadeTarget()
+            if (cam.project(g.x, 0.9f, g.y, screenW, screenH, tmpPt)) {
+                capPaint.textSize = 20f * s
+                capPaint.color = Color.WHITE
+                canvas.drawText("SOLTAR", tmpPt[0], tmpPt[1], capPaint)
+            }
+        }
+        for (g in engine.grenades) {
+            if (cam.project(g.x, 0.9f, g.y, screenW, screenH, tmpPt)) {
+                capPaint.textSize = 20f * s
+                capPaint.color = Color.WHITE
+                canvas.drawText("${kotlin.math.ceil(g.fuse * 10) / 10} s", tmpPt[0], tmpPt[1], capPaint)
+            }
+        }
+
+        // Hitmarker projected in 3D space
+        if (engine.hitMarkerTimer > 0f && cam.project(engine.hitMarkerX, 1.25f, engine.hitMarkerY, screenW, screenH, tmpPt)) {
+            val u = (engine.hitMarkerTimer / 0.13f).coerceIn(0f, 1f)
+            val col = if (engine.hitMarkerKill) 0xFFFFB452.toInt() else Color.WHITE
+            val inner = 6f * s
+            val outer = (if (engine.hitMarkerKill) 19f else 13f) * s
+            strokePaint.color = col
+            strokePaint.alpha = (u * 255).toInt()
+            strokePaint.strokeWidth = (if (engine.hitMarkerKill) 3.8f else 2.6f) * s
+            val hx = tmpPt[0]; val hy = tmpPt[1]
+            canvas.drawLine(hx - outer, hy - outer, hx - inner, hy - inner, strokePaint)
+            canvas.drawLine(hx + outer, hy - outer, hx + inner, hy - inner, strokePaint)
+            canvas.drawLine(hx - outer, hy + outer, hx - inner, hy + inner, strokePaint)
+            canvas.drawLine(hx + outer, hy + outer, hx + inner, hy + inner, strokePaint)
+        }
+
+        // Floating combat / purchase texts
+        var shown = 0
+        engine.floatTexts.forEachActive { _, ft ->
+            if (!cam.isVisibleSim(ft.pos.x, ft.pos.y, 120f) || (shown >= 10 && ft.scale <= 1f)) return@forEachActive
+            if (cam.project(ft.pos.x, 2.05f, ft.pos.y, screenW, screenH, tmpPt)) {
+                shown++
+                val u = (ft.life / ft.maxLife).coerceIn(0f, 1f)
+                textPaint.textSize = 23f * s * ft.scale
+                textPaint.color = ft.color
+                textPaint.alpha = (u * 255f).toInt()
+                textPaint.textAlign = Paint.Align.CENTER
+                canvas.drawText(ft.text, tmpPt[0], tmpPt[1], textPaint)
+            }
+        }
+        textPaint.alpha = 255
     }
 
     // =========================================================================
@@ -591,11 +794,21 @@ class GameRenderer(context: android.content.Context) {
     private fun drawOffscreenEnemyPointers(canvas: Canvas, engine: GameEngine) {
         val showAll = engine.enemies.activeCount in 1..6
         val pad = 54f
+        val cam3 = activeCam3D
         engine.enemies.forEachActive { _, e ->
             if (!showAll && e.type != EnemyType.BOSS) return@forEachActive
-            val dx = (e.pos.x - cameraX) * zoom
-            val dy = (e.pos.y - cameraY) * zoom
-            if (kotlin.math.abs(dx) < screenW / 2 && kotlin.math.abs(dy) < screenH / 2) return@forEachActive
+            val sx: Float
+            val sy: Float
+            if (cam3 != null) {
+                if (!cam3.project(e.pos.x, 1.2f, e.pos.y, screenW, screenH, tmpPt)) return@forEachActive
+                sx = tmpPt[0]; sy = tmpPt[1]
+            } else {
+                sx = screenW * 0.5f + (e.pos.x - cameraX) * zoom
+                sy = screenH * 0.5f + (e.pos.y - cameraY) * zoom
+            }
+            if (sx in 0f..screenW && sy in 0f..screenH) return@forEachActive
+            val dx = sx - screenW * 0.5f
+            val dy = sy - screenH * 0.5f
             val ang = atan2(dy, dx)
             val rx = screenW * 0.5f - pad
             val ry = screenH * 0.5f - pad
@@ -623,9 +836,16 @@ class GameRenderer(context: android.content.Context) {
         val margin = screenH * 0.036f
         val hudScale = (screenH / 1080f).coerceIn(0.65f, 1.35f)
 
-        hud.vitals(canvas, engine, margin, hudScale,
-            screenW / 2 + (engine.player.pos.x - cameraX) * zoom,
-            screenH / 2 + (engine.player.pos.y - cameraY) * zoom)
+        val px: Float
+        val py: Float
+        val cam3 = activeCam3D
+        if (cam3 != null && cam3.project(engine.player.pos.x, 1.1f, engine.player.pos.y, screenW, screenH, tmpPt)) {
+            px = tmpPt[0]; py = tmpPt[1]
+        } else {
+            px = screenW / 2 + (engine.player.pos.x - cameraX) * zoom
+            py = screenH / 2 + (engine.player.pos.y - cameraY) * zoom
+        }
+        hud.vitals(canvas, engine, margin, hudScale, px, py)
 
         // Top-Center: Zombies Round Badge / Boss Health Bar + Current Zone & Power Indicator
         fillPaint.color = 0xb4111513.toInt()
@@ -1009,6 +1229,8 @@ class GameRenderer(context: android.content.Context) {
         drawTacticalButton(canvas, menuPlayRect, "ELEGIR MAPA Y JUGAR", 0xFFE7E2D3.toInt(), engine.menuFocusIndex == 0)
         drawTacticalButton(canvas, menuHowToRect, "CÓMO JUGAR", 0xFFA3B949.toInt(), engine.menuFocusIndex == 1)
         drawTacticalButton(canvas, menuSettingsRect, "AJUSTES", 0xFFE66B46.toInt(), engine.menuFocusIndex == 2)
+        drawTacticalButton(canvas, menuLabRect, "LAB 3D · BÚNKER 17", 0xFFFFB648.toInt(), engine.menuFocusIndex == 3)
+        drawTacticalButton(canvas, menuHelixLabRect, "LAB 3D · COMPLEJO HÉLIX", 0xFF3CE6FF.toInt(), engine.menuFocusIndex == 4)
 
         if (engine.gamepad.connected) {
             textPaint.textSize = 20f * scale
@@ -1028,7 +1250,7 @@ class GameRenderer(context: android.content.Context) {
         canvas.drawText("SELECCIONA SECTOR ZOMBIES", cx, screenH * 0.12f, textPaint)
         textPaint.textSize = 23f * s
         textPaint.color = 0xFFAADDEE.toInt()
-        canvas.drawText("CADA MAPA TIENE SU PROPIO DISEÑO, TRAMPAS Y BANDA SONORA", cx, screenH * 0.175f, textPaint)
+        canvas.drawText("3D • CADA MAPA TIENE SU PROPIO DISEÑO, TRAMPAS Y BANDA SONORA", cx, screenH * 0.175f, textPaint)
 
         val maps = MapId.entries
         for (i in maps.indices) {
@@ -1122,10 +1344,18 @@ class GameRenderer(context: android.content.Context) {
         strokePaint.strokeWidth = if (t.elapsed%8f < 1.5f) 6f else 3f
         val pulse = 1f + .12f*sin(t.elapsed*6f)
         if (t.x != e.player.pos.x || t.y != e.player.pos.y) {
-            val x = (screenW/2+(t.x-cameraX)*zoom).coerceIn(screenW*.06f,screenW*.94f)
-            val y = (screenH/2+(t.y-cameraY)*zoom).coerceIn(screenH*.18f,screenH*.68f)
-            c.drawCircle(x,y,38f*zoom*pulse,strokePaint)
-            if (t.step == 1) c.drawText("DESTINO",x,y+70f*zoom,textPaint)
+            val cam3 = activeCam3D
+            val rx: Float
+            val ry: Float
+            if (cam3 != null && cam3.project(t.x, 0.25f, t.y, screenW, screenH, tmpPt)) {
+                rx = tmpPt[0].coerceIn(screenW * .06f, screenW * .94f)
+                ry = tmpPt[1].coerceIn(screenH * .18f, screenH * .68f)
+            } else {
+                rx = (screenW/2+(t.x-cameraX)*zoom).coerceIn(screenW*.06f,screenW*.94f)
+                ry = (screenH/2+(t.y-cameraY)*zoom).coerceIn(screenH*.18f,screenH*.68f)
+            }
+            c.drawCircle(rx,ry,38f*zoom*pulse,strokePaint)
+            if (t.step == 1) c.drawText("DESTINO",rx,ry+70f*zoom,textPaint)
         }
         if (e.gamepad.connected) return
         val ctrl = when (t.step) {

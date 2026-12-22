@@ -1,3 +1,27 @@
+# Migración 3D completa (los tres mapas)
+
+Rama `gemini/full-3d-migration` sobre `58765a7` (`gemini/helix-3d-blender-lab`, PR #8). Migra la presentación visual del juego real completo (**Búnker 17**, **Complejo Hélix** y **Osario**) a OpenGL ES 2.0 con modelos procedurales de Blender, manteniendo intacta la simulación, la economía, las oleadas, las 12 estaciones, el arsenal (7 armas + cuchillo), el tutorial de 9 pasos, los 9 arquetipos enemigos + 3 jefes + élites, los controles, el audio, el HUD, los índices de mapas, las claves de preferencias, el paquete `com.vectorfall.game`, la firma y el único permiso `VIBRATE`. Los dos laboratorios 3D (`com.vectorfall.game.lab.*`) siguen operativos.
+
+- **Catálogo procedural en Blender 4.0.2**: **79 GLB**, **49 928 triángulos únicos** y **4 459 076 bytes** (`4,25 MiB`), regenerables desde `tools/blender/generate_assets.py` (con `kit_common.py`, `kit_maps.py`, `kit_stations.py` y `kit_enemies.py`). Incluye los 18 GLB de los laboratorios (`bunker`: 9, `helix`: 9) más 61 nuevos (`map_bunker`: 8, `map_helix`: 6, `map_osario`: 9, `stations`: 11, `arsenal`: 14, `enemies`: 13).
+- **Renderizador OpenGL ES 2.0 (`render3d/`)**: `GlbData.kt`, `Camera3D.kt` (perspectiva 2.5D de 43° y 32° FOV), `MapScene3D.kt` (suelos, cruces de Osario, paredes perimetrales norte/oeste/este y coberturas sólidas), `Mesh3D.kt` (cuerpo dividido de CENIZA-1 con arma equipada intercambiable), `FxBatch3D.kt` (láser táctico de apuntado, trazadoras, fogonazos, rayos, portales, partículas sin GC), `FrameSnapshot3D.kt` y `WorldGlRenderer.kt` (bucle fijo a 60 Hz, luces puntuales y sombras de contacto limitadas en calidad Baja, `uCutaway` solo en muros altos, emisivos ajustados).
+- **Integración con UI y HUD**: `GameView.kt` aloja `GLSurfaceView` + capa `View` transparente para menús, HUD y rótulos 2D proyectados mediante `GameEngine.render3DOverlay(...)` y `GameRenderer.kt` sin alterar reglas de juego.
+- **Pruebas y compilación**: **47 pruebas JVM** en verde (`0` fallos, `0` errores, `0` omitidas), incluyendo `3` en `Render3DTest` y `6` en `LabWorldTest`. APK debug local de **27 176 127 bytes**, firma v2 y `zipalign -c 4` verificados; permiso único `android.permission.VIBRATE`.
+- **Evidencia visual en nube (no son capturas de Android)**: cuatro hojas de contacto offline de Blender Cycles (`docs/screens/3d-full/contacto-*.png`) y tres vistas técnicas en Mesa ES 2.0 (`docs/screens/3d-full/{bunker,helix,osario}-mesa.png`) que validan compilación y enlace de ambos programas GLSL ES 1.00 (`MESH` y `FX`).
+- **Pendiente en hardware real (Galaxy S25)**: FPS y estabilidad térmica con hordas grandes (hasta 64 enemigos) en las tres calidades, precisión de controles multitáctiles y de mando con cámara en perspectiva de 43° y láser táctico, legibilidad de rótulos proyectados y del modo tienda/pausa, audio y retorno desde segundo plano.
+
+---
+
+# Laboratorio 3D · Complejo Hélix
+
+Rama `gemini/helix-3d-blender-lab` sobre `a3e1383` (`codex/vectorfall-3d-blender-slice`). Reutiliza el pipeline de Blender y el visor OpenGL ES 2.0 de Búnker 17 sin modificar el modo 2D, el paquete, la firma ni los permisos.
+
+- Kit procedural ampliado a 18 GLB (9 de Búnker 17 + 9 de Complejo Hélix; 14 892 triángulos únicos y 1 307 428 bytes totales) regenerados desde `tools/blender/generate_assets.py` en Blender 4.0.2 (Ubuntu 24.04) tras añadir `python3-numpy` y compatibilidad Blender `>= 4.0` en `setup_cloud.sh`.
+- `LabActivity` y el menú principal ofrecen ambos accesos (`LAB 3D · BÚNKER 17` y `LAB 3D · COMPLEJO HÉLIX`). Hélix incorpora cámara 2.5D en perspectiva (38°), iluminación clínica azul/cian con contraste rojo de alarma, emisivos, AO en bordes suelo-muro y estación de purga interactiva (congelación/ralentización de 4 s y 14 s de recarga).
+- Compilación y 44 pruebas JVM en verde (6 en `LabWorldTest`). APK debug de 26 484 073 bytes con firma v2 y `zipalign` verificados. Enlazado GLSL ES 2.0 y encuadre comprobados en Mesa ES 2.0 (`docs/screens/3d-slice-helix/sala-mesa.png`, lo que permitió corregir la precisión del uniform `mode` en el vertex shader).
+- Pendiente en hardware real (Galaxy S25): FPS, temperatura, respuesta táctil y de mando con cámara en perspectiva, claridad del botón de purga y retorno desde segundo plano.
+
+---
+
 # Sectores y estaciones
 
 Base `df44ea3` de main, con Supervivencia 2.0 integrada. Los mapas se definen en `maps/SectorLayout.kt`. Cada dígito representa un sector, cada punto indica una celda inaccesible y cada celda mide 320 unidades. Las puertas se colocan en los límites entre sectores.
