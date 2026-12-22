@@ -18,3 +18,9 @@ Todo el material se incluye localmente. Esta versión incorpora arte generado pa
 | docs/screens | Fotogramas de la app dibujados con Paparazzi durante la revisión | Evidencia visual de la rama |
 
 Los dos generadores se ejecutan desde la raíz con Python 3, NumPy y Pillow. No son dependencias de la aplicación ni de la compilación. El material generado con OpenAI está sujeto a las condiciones de uso aplicables a la cuenta. No se le asigna una licencia externa ni se presupone exclusividad. Los recursos creados en código se entregan junto al proyecto. Para futuras incorporaciones externas, registrar autor, enlace, licencia, permiso de redistribución, cambios y atribución antes de añadirlas al APK.
+
+## Laboratorio 3D · Búnker 17
+
+Los nueve GLB en `app/src/main/assets/models3d/` son modelos originales procedurales generados con Blender 4.3.2 para VECTORFALL. Geometría, paleta por vértice, pivotes y movimientos definidos en [generate_assets.py](../tools/blender/generate_assets.py). Sin modelos, texturas, imágenes generativas ni bibliotecas de animaciones de terceros. [Inventario](../tools/blender/asset_manifest.json).
+
+Las vistas en `docs/screens/3d-slice/` proceden de esos GLB. Cycles produjo los renders y ImageMagick montó la hoja de contacto con DejaVu Sans Bold del sistema. La vista técnica sala-mesa.png se obtuvo con Mesa y los shaders del proyecto. Ninguna vista se empaqueta en el APK.

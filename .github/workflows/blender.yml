@@ -21,4 +21,5 @@ jobs:
           path: |
             app/src/main/assets/models3d/*.glb
             docs/screens/3d-slice/*.png
+            !docs/screens/3d-slice/sala-mesa.png
             tools/blender/asset_manifest.json
