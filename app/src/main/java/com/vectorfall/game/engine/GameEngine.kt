@@ -108,6 +108,7 @@ class GameEngine(context: Context) {
         resetControls()
         state = GameState.PLAYING
     }
+    var openLab: () -> Unit = {}
     val renderer = GameRenderer(context)
 
     // Zero-GC object pools
@@ -539,18 +540,20 @@ class GameEngine(context: Context) {
 
         when (state) {
             GameState.MAIN_MENU -> {
-                if (input.uiNavDir != 0) menuFocusIndex = (menuFocusIndex + input.uiNavDir + 3) % 3
+                if (input.uiNavDir != 0) menuFocusIndex = (menuFocusIndex + input.uiNavDir + 4) % 4
                 if (input.uiConfirm) {
                     when (menuFocusIndex) {
                         0 -> play()
                         1 -> { state = GameState.HOW_TO_PLAY; menuFocusIndex = 0 }
                         2 -> { previousStateForSettings = GameState.MAIN_MENU; state = GameState.SETTINGS; menuFocusIndex = 0 }
+                        3 -> openLab()
                     }
                     audio.play(SfxType.PICKUP, 0.7f)
                     return
                 }
                 if (tap) {
                     when {
+                        renderer.menuLabRect.contains(tx, ty) -> openLab()
                         renderer.menuPlayRect.contains(tx, ty) -> {
                             audio.play(SfxType.UPGRADE, 0.7f)
                             play()

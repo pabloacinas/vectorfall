@@ -14,6 +14,11 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     private var loop: GameLoop? = null
 
     init {
+        engine.openLab = {
+            post {
+                if (hasWindowFocus()) context.startActivity(android.content.Intent(context, com.vectorfall.game.lab.LabActivity::class.java))
+            }
+        }
         holder.addCallback(this)
         isFocusable = true
         isFocusableInTouchMode = true

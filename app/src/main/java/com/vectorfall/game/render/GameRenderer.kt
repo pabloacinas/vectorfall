@@ -64,6 +64,7 @@ class GameRenderer(context: android.content.Context) {
     val menuPlayRect = RectF()
     val menuHowToRect = RectF()
     val menuSettingsRect = RectF()
+    val menuLabRect = RectF()
     val backBtnRect = RectF()
 
     val mapCardRects = arrayOf(RectF(), RectF(), RectF())
@@ -115,6 +116,8 @@ class GameRenderer(context: android.content.Context) {
 
         for (button in arrayOf(menuPlayRect, menuSettingsRect, menuHowToRect))
             button.offset(-screenW * 0.23f, -screenH * 0.05f)
+        menuLabRect.set(menuSettingsRect)
+        menuLabRect.offset(btnW * 1.08f, 0f)
 
         // Shared back button
         val backW = (screenW * 0.18f).coerceIn(220f, 320f)
@@ -1009,6 +1012,7 @@ class GameRenderer(context: android.content.Context) {
         drawTacticalButton(canvas, menuPlayRect, "ELEGIR MAPA Y JUGAR", 0xFFE7E2D3.toInt(), engine.menuFocusIndex == 0)
         drawTacticalButton(canvas, menuHowToRect, "CÓMO JUGAR", 0xFFA3B949.toInt(), engine.menuFocusIndex == 1)
         drawTacticalButton(canvas, menuSettingsRect, "AJUSTES", 0xFFE66B46.toInt(), engine.menuFocusIndex == 2)
+        drawTacticalButton(canvas, menuLabRect, "LABORATORIO 3D", 0xFFFFB648.toInt(), engine.menuFocusIndex == 3)
 
         if (engine.gamepad.connected) {
             textPaint.textSize = 20f * scale
