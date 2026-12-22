@@ -64,3 +64,52 @@ Vista técnica independiente obtenida en Linux con Mesa ES 2.0 (960 × 540) carg
 - **Inventario total**: 18 modelos GLB (`9` Búnker: 6 000 triángulos / 539 876 bytes; `9` Hélix: 8 892 triángulos / 767 552 bytes; total: **14 892 triángulos únicos** y **1 307 428 bytes**).
 - **Tests y APK**: 44 pruebas JVM en verde (incluyendo 6 en `LabWorldTest` con colisiones, purga de 4 s, recarga y limpieza de sala). APK debug local de **26 484 073 bytes**, firma v2 y `zipalign` verificados, permiso único `VIBRATE`.
 - **Pendiente en hardware real**: rendimiento (FPS), temperatura, precisión de controles táctiles/mando en perspectiva 38°, legibilidad del botón contextual de purga y comportamiento tras pausa/reanudación en Android (Galaxy S25).
+
+---
+
+# Migración 3D completa (los tres mapas)
+
+Sobre la base de los dos laboratorios, los módulos procedurales en `tools/blender/` se ampliaron para cubrir el juego real completo (**Búnker 17**, **Complejo Hélix** y **Osario**) con el mismo perfil glTF 2.0 binario (triángulos sin índices, normales planas, color lineal RGBA8 por vértice, 28 bytes/vértice, pivotes raíz y 17 claves uniformes de rotación local Z en `Idle`, `Walk` y `Attack`).
+
+## Estructura modular y regeneración
+
+- [kit_common.py](kit_common.py): paleta compartida (`PALETTE`/`RGB`), constructores de geometría (`part`, `loft`, `bevel_box`, `tube`, `cone`, `limb`, `diamond`, `wheel`), `motion(...)` (`hero`, `zombie`, `hound`, `crawler`, `heavy`) y exportador `export(...)`.
+- [kit_maps.py](kit_maps.py): `map_bunker` (8), `map_helix` (6) y `map_osario` (9).
+- [kit_stations.py](kit_stations.py): `stations` (11 estaciones) y `arsenal` (8 armas centradas en origen apuntando a `+X`, 5 recogibles y `prop_mine`).
+- [kit_enemies.py](kit_enemies.py): `enemies` (9 enemigos/jefes + `enemy_crypt_zombie`, `enemy_hound`, `enemy_parasite` y `elite_plate`).
+- [generate_assets.py](generate_assets.py): conserva los 18 GLB originales de los laboratorios, invoca los módulos anteriores y escribe [asset_manifest.json](asset_manifest.json).
+
+Comandos de regeneración desde la raíz del repositorio:
+
+```bash
+blender -b --factory-startup --python-exit-code 1 --python tools/blender/generate_assets.py
+blender -b --factory-startup --python-exit-code 1 --python tools/blender/render_previews.py
+```
+
+Total verificado en `asset_manifest.json`: **79 GLB**, **49 928 triángulos únicos**, **4 459 076 bytes**:
+
+| Grupo | Modelos | Triángulos únicos | Tamaño (bytes) |
+|---|---:|---:|---:|
+| `bunker` (lab) | 9 | 6 000 | 539 876 |
+| `helix` (lab) | 9 | 8 892 | 767 552 |
+| `map_bunker` | 8 | 4 904 | 418 492 |
+| `map_helix` | 6 | 3 528 | 301 184 |
+| `map_osario` | 9 | 5 380 | 459 256 |
+| `stations` | 11 | 5 000 | 429 208 |
+| `arsenal` | 14 | 2 904 | 255 780 |
+| `enemies` | 13 | 13 320 | 1 287 728 |
+| **Total** | **79** | **49 928** | **4 459 076** |
+
+## Previews y vistas técnicas
+
+- **Hojas de contacto en Blender Cycles** (no son capturas de Android): [contacto-mapas.png](../../docs/screens/3d-full/contacto-mapas.png), [contacto-estaciones.png](../../docs/screens/3d-full/contacto-estaciones.png), [contacto-enemigos.png](../../docs/screens/3d-full/contacto-enemigos.png) y [contacto-armas.png](../../docs/screens/3d-full/contacto-armas.png).
+- **Vistas técnicas en Mesa ES 2.0** (960 × 540, usando los shaders exactos de `WorldGlRenderer.kt`, sin HUD ni animaciones; tampoco son capturas de Android): [bunker-mesa.png](../../docs/screens/3d-full/bunker-mesa.png), [helix-mesa.png](../../docs/screens/3d-full/helix-mesa.png) y [osario-mesa.png](../../docs/screens/3d-full/osario-mesa.png).
+
+## Arquitectura `render3d` y verificación
+
+- Paquete `app/src/main/java/com/vectorfall/game/render3d/`: `GlbData.kt`, `Camera3D.kt`, `MapScene3D.kt`, `Mesh3D.kt`, `FxBatch3D.kt`, `FrameSnapshot3D.kt` y `WorldGlRenderer.kt`.
+- `GameView.kt` compone `GLSurfaceView` + capa `View` transparente para HUD, menús y rótulos 2D proyectados mediante `GameEngine.render3DOverlay(...)`. No se modificó la lógica de simulación ni el estado guardado.
+- **Pruebas JVM**: **47 pruebas** (`0` fallos, `0` errores, `0` omitidas), incluyendo `3` en `Render3DTest` y `6` en `LabWorldTest`.
+- **APK debug local**: **27 176 127 bytes**, firma v2 y `zipalign -c 4` verificados, paquete `com.vectorfall.game` y único permiso `android.permission.VIBRATE`.
+- **Pendiente en hardware real (Galaxy S25)**: FPS, temperatura, controles multitáctiles y de mando con cámara a 43° y láser táctico, pausa/reanudación y audio.
+

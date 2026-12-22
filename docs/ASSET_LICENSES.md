@@ -30,3 +30,10 @@ Las vistas en `docs/screens/3d-slice/` proceden de esos GLB. Cycles produjo los 
 Los nueve GLB adicionales (`helix_floor.glb`, `helix_lane.glb`, `helix_wall.glb`, `helix_gate.glb`, `helix_capsule.glb`, `helix_console.glb`, `helix_purge.glb`, `helix_crate.glb`, `helix_zombie.glb`) en `app/src/main/assets/models3d/` son modelos originales procedurales generados con Blender 4.0.2 mediante [generate_assets.py](../tools/blender/generate_assets.py), reutilizando la paleta clínica y `ceniza.glb` sin modelos, texturas ni imágenes externas. [Inventario](../tools/blender/asset_manifest.json).
 
 Las vistas en `docs/screens/3d-slice-helix/` proceden de esos GLB: Cycles produjo los renders individuales y `sala-blender.png`, ImageMagick montó `contacto.png` con DejaVu Sans Bold, y `sala-mesa.png` se obtuvo con Mesa ES 2.0 usando los shaders exactos de `LabRenderer.kt`. Ninguna vista se empaqueta en el APK.
+
+## Migración 3D completa (los tres mapas y entidades)
+
+Los 61 GLB adicionales generados en `app/src/main/assets/models3d/` (total acumulado de **79 GLB**, **49 928 triángulos únicos** y **4 459 076 bytes**) son modelos originales procedurales creados exclusivamente en Blender 4.0.2 mediante los módulos [kit_common.py](../tools/blender/kit_common.py), [kit_maps.py](../tools/blender/kit_maps.py), [kit_stations.py](../tools/blender/kit_stations.py), [kit_enemies.py](../tools/blender/kit_enemies.py) y [generate_assets.py](../tools/blender/generate_assets.py). No incorporan modelos de terceros, texturas externas, Tripo, Meshy, Magnific ni imágenes generadas con IA. Inventario completo en [asset_manifest.json](../tools/blender/asset_manifest.json).
+
+Las hojas de contacto en `docs/screens/3d-full/` (`contacto-mapas.png`, `contacto-estaciones.png`, `contacto-enemigos.png`, `contacto-armas.png`) se renderizaron con Blender Cycles y se montaron con ImageMagick y DejaVu Sans Bold. Las vistas técnicas `bunker-mesa.png`, `helix-mesa.png` y `osario-mesa.png` se generaron en Linux con Mesa ES 2.0 usando los shaders exactos de `WorldGlRenderer.kt`. Ninguna imagen de `docs/screens/` se empaqueta en el APK.
+
