@@ -1,0 +1,10 @@
+# model x z yawDegrees width depth
+helix_purge 0.0 -0.40 0 1.44 1.44
+helix_capsule -3.80 -1.80 0 1.36 1.36
+helix_capsule 3.80 -1.80 0 1.36 1.36
+helix_capsule -3.80 1.80 0 1.36 1.36
+helix_capsule 3.80 1.80 0 1.36 1.36
+helix_console -5.60 -4.15 0 1.56 0.96
+helix_console 5.60 -4.15 0 1.56 0.96
+helix_crate -6.35 3.45 0 1.28 1.28
+helix_crate 6.35 3.45 90 1.28 1.28

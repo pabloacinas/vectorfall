@@ -1,6 +1,7 @@
 [
   {
     "name": "floor",
+    "kit": "bunker",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/floor.glb",
     "bytes": 14556,
@@ -8,6 +9,7 @@
   },
   {
     "name": "lane",
+    "kit": "bunker",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/lane.glb",
     "bytes": 52188,
@@ -15,6 +17,7 @@
   },
   {
     "name": "wall",
+    "kit": "bunker",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/wall.glb",
     "bytes": 38424,
@@ -22,6 +25,7 @@
   },
   {
     "name": "gate",
+    "kit": "bunker",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/gate.glb",
     "bytes": 78440,
@@ -29,6 +33,7 @@
   },
   {
     "name": "crate",
+    "kit": "bunker",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/crate.glb",
     "bytes": 36104,
@@ -36,6 +41,7 @@
   },
   {
     "name": "barrel",
+    "kit": "bunker",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/barrel.glb",
     "bytes": 33748,
@@ -43,6 +49,7 @@
   },
   {
     "name": "terminal",
+    "kit": "bunker",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/terminal.glb",
     "bytes": 31396,
@@ -50,6 +57,7 @@
   },
   {
     "name": "ceniza",
+    "kit": "bunker",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/ceniza.glb",
     "bytes": 153988,
@@ -57,9 +65,82 @@
   },
   {
     "name": "zombie",
+    "kit": "bunker",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/zombie.glb",
     "bytes": 101032,
     "triangles": 1036
+  },
+  {
+    "name": "helix_floor",
+    "kit": "helix",
+    "origin": "Procedural • Blender",
+    "path": "app/src/main/assets/models3d/helix_floor.glb",
+    "bytes": 44476,
+    "triangles": 520
+  },
+  {
+    "name": "helix_lane",
+    "kit": "helix",
+    "origin": "Procedural • Blender",
+    "path": "app/src/main/assets/models3d/helix_lane.glb",
+    "bytes": 67320,
+    "triangles": 792
+  },
+  {
+    "name": "helix_wall",
+    "kit": "helix",
+    "origin": "Procedural • Blender",
+    "path": "app/src/main/assets/models3d/helix_wall.glb",
+    "bytes": 78788,
+    "triangles": 928
+  },
+  {
+    "name": "helix_gate",
+    "kit": "helix",
+    "origin": "Procedural • Blender",
+    "path": "app/src/main/assets/models3d/helix_gate.glb",
+    "bytes": 130868,
+    "triangles": 1548
+  },
+  {
+    "name": "helix_capsule",
+    "kit": "helix",
+    "origin": "Procedural • Blender",
+    "path": "app/src/main/assets/models3d/helix_capsule.glb",
+    "bytes": 87864,
+    "triangles": 1036
+  },
+  {
+    "name": "helix_console",
+    "kit": "helix",
+    "origin": "Procedural • Blender",
+    "path": "app/src/main/assets/models3d/helix_console.glb",
+    "bytes": 87868,
+    "triangles": 1036
+  },
+  {
+    "name": "helix_purge",
+    "kit": "helix",
+    "origin": "Procedural • Blender",
+    "path": "app/src/main/assets/models3d/helix_purge.glb",
+    "bytes": 108360,
+    "triangles": 1280
+  },
+  {
+    "name": "helix_crate",
+    "kit": "helix",
+    "origin": "Procedural • Blender",
+    "path": "app/src/main/assets/models3d/helix_crate.glb",
+    "bytes": 54596,
+    "triangles": 640
+  },
+  {
+    "name": "helix_zombie",
+    "kit": "helix",
+    "origin": "Procedural • Blender",
+    "path": "app/src/main/assets/models3d/helix_zombie.glb",
+    "bytes": 107412,
+    "triangles": 1112
   }
 ]
