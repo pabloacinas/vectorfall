@@ -2124,4 +2124,8 @@ class GameEngine(context: Context) {
     @Synchronized fun render(canvas: Canvas) {
         renderer.render(canvas, this)
     }
+
+    @Synchronized fun render3DOverlay(canvas: Canvas, camera3D: com.vectorfall.game.render3d.Camera3D) {
+        renderer.render3DOverlay(canvas, this, camera3D)
+    }
 }

@@ -1,17 +1,21 @@
 package com.vectorfall.game
 
 import android.content.Context
+import android.graphics.Canvas
+import android.opengl.GLSurfaceView
 import android.view.KeyEvent
 import android.view.MotionEvent
-import android.view.SurfaceHolder
-import android.view.SurfaceView
+import android.view.View
+import android.widget.FrameLayout
 import com.vectorfall.game.engine.GameEngine
-import com.vectorfall.game.engine.GameLoop
+import com.vectorfall.game.render3d.WorldGlRenderer
 
-class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
+class GameView(context: Context) : FrameLayout(context) {
 
     val engine = GameEngine(context.applicationContext)
-    private var loop: GameLoop? = null
+    private lateinit var overlayView: View
+    private val glRenderer: WorldGlRenderer
+    private val glView: GLSurfaceView
 
     init {
         engine.openLab = { sector ->
@@ -23,26 +27,41 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
                 }
             }
         }
-        holder.addCallback(this)
+        glRenderer = WorldGlRenderer(context.assets, engine) {
+            if (::overlayView.isInitialized) overlayView.postInvalidateOnAnimation()
+        }
+        overlayView = object : View(context) {
+            override fun onDraw(canvas: Canvas) {
+                engine.render3DOverlay(canvas, glRenderer.camera)
+            }
+
+            override fun onTouchEvent(event: MotionEvent): Boolean {
+                return engine.onTouchEvent(event)
+            }
+        }
+        glView = GLSurfaceView(context).apply {
+            setEGLContextClientVersion(2)
+            preserveEGLContextOnPause = true
+            setRenderer(glRenderer)
+            renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
+            keepScreenOn = true
+        }
+        addView(glView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(overlayView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+
         isFocusable = true
         isFocusableInTouchMode = true
         keepScreenOn = true
     }
 
-    override fun surfaceCreated(holder: SurfaceHolder) {
-        engine.onResize(width, height)
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
         engine.onStart()
-        loop = GameLoop(holder, engine).also { it.startLoop() }
     }
 
-    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-        engine.onResize(width, height)
-    }
-
-    override fun surfaceDestroyed(holder: SurfaceHolder) {
-        loop?.stopLoop()
-        loop = null
-        engine.onPause()
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w > 0 && h > 0) engine.onResize(w, h)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -58,16 +77,16 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     }
 
     fun onHostResume() {
+        glView.onResume()
         engine.onResume()
     }
 
     fun onHostPause() {
+        glView.onPause()
         engine.onPause()
     }
 
     fun onHostDestroy() {
-        loop?.stopLoop()
-        loop = null
         engine.onDestroy()
     }
 }
