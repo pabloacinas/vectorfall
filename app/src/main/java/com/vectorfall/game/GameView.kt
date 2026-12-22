@@ -14,9 +14,13 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     private var loop: GameLoop? = null
 
     init {
-        engine.openLab = {
+        engine.openLab = { sector ->
             post {
-                if (hasWindowFocus()) context.startActivity(android.content.Intent(context, com.vectorfall.game.lab.LabActivity::class.java))
+                if (hasWindowFocus()) {
+                    val intent = android.content.Intent(context, com.vectorfall.game.lab.LabActivity::class.java)
+                    intent.putExtra(com.vectorfall.game.lab.LabActivity.EXTRA_LAB_SECTOR, sector)
+                    context.startActivity(intent)
+                }
             }
         }
         holder.addCallback(this)

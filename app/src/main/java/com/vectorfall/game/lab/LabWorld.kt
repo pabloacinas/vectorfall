@@ -4,9 +4,30 @@ import com.vectorfall.game.math.Collisions
 import com.vectorfall.game.math.Vec2
 import kotlin.math.*
 
-internal const val TILT_SIN = .7547096f // 49 degrees
+internal const val TILT_SIN = .7547096f // 49 degrees (Búnker 17)
 internal const val TILT_COS = .656059f
+internal const val HELIX_TILT_SIN = .6156615f // 38 degrees (Complejo Hélix)
+internal const val HELIX_TILT_COS = .7880108f
+internal const val PURGE_USE_RADIUS = 2.4f
+internal const val PURGE_EFFECT_RADIUS = 7.4f
+internal const val PURGE_DURATION = 4.0f
+internal const val PURGE_COOLDOWN = 14.0f
 private const val RADIUS = .34f
+
+internal enum class LabSector(
+    val id: String,
+    val title: String,
+    val roomAsset: String,
+    val tiltSin: Float,
+    val tiltCos: Float
+) {
+    BUNKER("bunker", "BÚNKER 17", "models3d/room.txt", TILT_SIN, TILT_COS),
+    HELIX("helix", "COMPLEJO HÉLIX", "models3d/room_helix.txt", HELIX_TILT_SIN, HELIX_TILT_COS);
+
+    companion object {
+        fun fromId(id: String?): LabSector = if (id == HELIX.id) HELIX else BUNKER
+    }
+}
 
 internal class Prop(row: List<String>) {
     val model = row[0]
@@ -25,6 +46,7 @@ internal class Actor(private val x: Float, private val z: Float, private val hea
     var yaw = 90f
     var flash = 0f
     var attack = 0f
+    var frozen = 0f
     var walking = false
 
     fun reset() {
@@ -33,34 +55,68 @@ internal class Actor(private val x: Float, private val z: Float, private val hea
         yaw = if (z > 0) 90f else -90f
         flash = 0f
         attack = 0f
+        frozen = 0f
         walking = false
     }
 
     fun tick(dt: Float) {
         flash = max(0f, flash - dt)
         attack = max(0f, attack - dt)
+        frozen = max(0f, frozen - dt)
     }
 }
 
 // Plane coordinates use Vec2.y for world Z. Only the GL thread advances simulation.
-internal class LabWorld(lines: List<String>) {
+internal class LabWorld(lines: List<String>, val sector: LabSector = LabSector.BUNKER) {
     val props = lines.filter { it.isNotBlank() && !it.startsWith("#") }
         .map { Prop(it.split(" ")) }.toTypedArray()
-    val hero = Actor(0f, 2.1f, 100)
-    val enemies = arrayOf(Actor(-6f,-2.5f,3), Actor(0f,-3.6f,3), Actor(6f,-2.5f,3))
+    val purgeProp: Prop? = props.firstOrNull { it.model == "helix_purge" }
+    val hero = if (sector == LabSector.HELIX) Actor(0f, 2.75f, 100) else Actor(0f, 2.1f, 100)
+    val enemies = if (sector == LabSector.HELIX) {
+        arrayOf(Actor(-6f, -2.3f, 3), Actor(0f, -3.65f, 3), Actor(6f, -2.3f, 3))
+    } else {
+        arrayOf(Actor(-6f, -2.5f, 3), Actor(0f, -3.6f, 3), Actor(6f, -2.5f, 3))
+    }
     val move = Vec2()
     val aim = Vec2()
     val rayStart = Vec2()
     val rayEnd = Vec2()
     var time = 0f
     var kills = 0
+    var purgeActive = 0f
+    var purgeCooldown = 0f
     val over get() = hero.hp == 0 || kills == enemies.size
+    val hasPurge get() = purgeProp != null
+
+    fun heroNearPurge(): Boolean {
+        val p = purgeProp ?: return false
+        return hypot(hero.pos.x - p.x, hero.pos.y - p.z) <= PURGE_USE_RADIUS
+    }
+
+    fun canTriggerPurge(): Boolean =
+        !over && purgeProp != null && purgeCooldown <= 0f && purgeActive <= 0f && heroNearPurge()
+
+    fun triggerPurge(): Boolean {
+        val p = purgeProp ?: return false
+        if (!canTriggerPurge()) return false
+        purgeActive = PURGE_DURATION
+        purgeCooldown = PURGE_COOLDOWN
+        for (e in enemies) {
+            if (e.hp <= 0) continue
+            if (hypot(e.pos.x - p.x, e.pos.y - p.z) <= PURGE_EFFECT_RADIUS) {
+                e.frozen = PURGE_DURATION
+            }
+        }
+        return true
+    }
 
     fun reset() {
         hero.reset()
         for (e in enemies) e.reset()
         kills = 0
         time = 0f
+        purgeActive = 0f
+        purgeCooldown = 0f
         move.set(0f,0f)
         aim.set(0f,0f)
     }
@@ -154,15 +210,18 @@ internal class LabWorld(lines: List<String>) {
     fun step(dt: Float) {
         if (over) return
         time += dt
+        purgeActive = max(0f, purgeActive - dt)
+        purgeCooldown = max(0f, purgeCooldown - dt)
         hero.tick(dt)
+        val tiltSin = sector.tiltSin
         hero.walking = move.lenSq() > .001f
         if (hero.walking) {
-            val speed = dt * 4f * min(1f,move.len()) / hypot(move.x,move.y/TILT_SIN)
-            shift(hero.pos,move.x*speed,move.y/TILT_SIN*speed)
-            hero.yaw = -atan2(move.y/TILT_SIN,move.x)*57.29578f
+            val speed = dt * 4f * min(1f,move.len()) / hypot(move.x,move.y/tiltSin)
+            shift(hero.pos,move.x*speed,move.y/tiltSin*speed)
+            hero.yaw = -atan2(move.y/tiltSin,move.x)*57.29578f
         }
         if (aim.lenSq() > .02f) {
-            val a = atan2(aim.y/TILT_SIN,aim.x)
+            val a = atan2(aim.y/tiltSin,aim.x)
             hero.yaw = -a*57.29578f
             if (hero.attack <= 0f) fire(cos(a),sin(a))
         }
@@ -172,13 +231,14 @@ internal class LabWorld(lines: List<String>) {
         for (e in enemies) {
             if (e.hp == 0) continue
             e.tick(dt)
+            val speedScale = if (e.frozen > 0f) .15f else 1f
             e.walking = e.pos.dist(hero.pos) > 1f || !clear(e.pos,hero.pos,0f)
             val target = if (e.walking) route(e.pos) else hero.pos
             val a = atan2(target.y-e.pos.y,target.x-e.pos.x)
             e.yaw = -a*57.29578f
             if (e.walking) {
-                shift(e.pos,cos(a)*dt*1.35f,sin(a)*dt*1.35f)
-            } else if (e.attack <= 0f) {
+                shift(e.pos,cos(a)*dt*1.35f*speedScale,sin(a)*dt*1.35f*speedScale)
+            } else if (e.attack <= 0f && e.frozen <= 0f) {
                 e.attack = .62f
                 hero.flash = .16f
                 hero.hp = max(0,hero.hp-10)

@@ -65,12 +65,13 @@ internal class KitMesh(assets: AssetManager, name: String) {
     }
 
     private val model = FloatArray(16)
-    fun draw(uniform: Int, x: Float, z: Float, yaw: Float, clip: Int, time: Float) {
+    fun draw(uniform: Int, x: Float, z: Float, yaw: Float, clip: Int, time: Float, scale: Float = 1f) {
         glBindBuffer(GL_ARRAY_BUFFER,vbo[0])
         for (joint in joints) {
             Matrix.setIdentityM(model,0)
             Matrix.translateM(model,0,x,0f,z)
             if (yaw != 0f) Matrix.rotateM(model,0,yaw,0f,1f,0f)
+            if (scale != 1f) Matrix.scaleM(model,0,scale,scale,scale)
             val p = joint.pivot
             Matrix.translateM(model,0,p[0],p[1],p[2])
             val keys = joint.tracks[clip]
