@@ -76,7 +76,10 @@ class GameRenderer(context: android.content.Context) {
     val gameOverRetryRect = RectF()
     val gameOverMenuRect = RectF()
 
-    val upgradeCardRects = arrayOf(RectF(), RectF(), RectF())
+    val rows = Array(8) { RectF() }
+    val primary = RectF()
+    val secondary = RectF()
+    val guideBtn = RectF()
 
     val setMusicBarRect = RectF()
     val setMusicMuteRect = RectF()
@@ -142,16 +145,13 @@ class GameRenderer(context: android.content.Context) {
         gameOverRetryRect.set(cx - goW - 24f, goY, cx - 24f, goY + btnH)
         gameOverMenuRect.set(cx + 24f, goY, cx + goW + 24f, goY + btnH)
 
-        // Upgrade cards (3 side-by-side)
-        val uCardW = (screenW * 0.255f).coerceIn(260f, 460f)
-        val uCardH = (screenH * 0.52f).coerceIn(320f, 540f)
-        val uGap = screenW * 0.03f
-        val totalUW = uCardW * 3f + uGap * 2f
-        val uStartX = cx - totalUW * 0.5f
-        val uTop = cy - uCardH * 0.44f
-        for (i in 0 until 3) {
-            val l = uStartX + i * (uCardW + uGap)
-            upgradeCardRects[i].set(l, uTop, l + uCardW, uTop + uCardH)
+        primary.set(screenW*.21f,screenH*.82f,screenW*.49f,screenH*.92f)
+        secondary.set(screenW*.51f,primary.top,screenW*.79f,primary.bottom)
+        guideBtn.set(screenW*.74f,pTop,screenW*.94f,pTop+btnH)
+        for (i in rows.indices) {
+            val x = screenW * (0.18f + (i/4)*0.33f)
+            val y = screenH * (0.235f + (i%4)*0.098f)
+            rows[i].set(x,y,x+screenW*.31f,y+screenH*.083f)
         }
 
         // Settings controls
@@ -194,7 +194,7 @@ class GameRenderer(context: android.content.Context) {
 
     fun render(canvas: Canvas, engine: GameEngine) {
         val isWorldActive = engine.state == GameState.PLAYING || engine.state == GameState.PAUSED ||
-            engine.state == GameState.UPGRADE_SELECT || engine.state == GameState.GAME_OVER
+            engine.state == GameState.SHOP || engine.state == GameState.GAME_OVER
 
         // Clear outside the bounds of the compound.
         val bgCol = if (isWorldActive) engine.map.mapId.bgColor else Color.rgb(5, 7, 14)
@@ -242,6 +242,8 @@ class GameRenderer(context: android.content.Context) {
             drawProjectiles(canvas, engine)
             drawHitMarker(canvas, engine)
             drawFloatTexts(canvas, engine)
+            if (engine.input.aiming) drawGrenade(canvas,engine.grenadeTarget(),true)
+            for (g in engine.grenades) drawGrenade(canvas,g,false)
         }
         canvas.restore()
 
@@ -291,18 +293,17 @@ class GameRenderer(context: android.content.Context) {
         when (engine.state) {
             GameState.MAIN_MENU -> drawMainMenu(canvas, engine)
             GameState.MAP_SELECT -> drawMapSelect(canvas, engine)
-            GameState.HOW_TO_PLAY -> drawHowToPlay(canvas, engine)
+            GameState.TRAINING_PROMPT, GameState.HOW_TO_PLAY -> drawHowToPlay(canvas, engine)
             GameState.PLAYING -> {
                 drawOffscreenEnemyPointers(canvas, engine)
                 drawGameplayHud(canvas, engine)
             }
             GameState.PAUSED -> {
                 drawGameplayHud(canvas, engine)
-                drawPauseOverlay(canvas, engine)
+                if (engine.guide) drawHowToPlay(canvas,engine) else drawPauseOverlay(canvas, engine)
             }
-            GameState.UPGRADE_SELECT -> {
-                drawGameplayHud(canvas, engine)
-                drawUpgradeOverlay(canvas, engine)
+            GameState.SHOP -> {
+                drawShop(canvas,engine)
             }
             GameState.GAME_OVER -> drawGameOverOverlay(canvas, engine)
             GameState.SETTINGS -> drawSettingsOverlay(canvas, engine)
@@ -362,7 +363,7 @@ class GameRenderer(context: android.content.Context) {
             if (!view.contains(p.pos.x, p.pos.y)) return@forEachActive
             val x = p.pos.x
             val y = p.pos.y + sin(p.age * 6f) * 3f
-            if (p.type == PickupType.SCORE_GEM) {
+            if (p.type == PickupType.AMMO) {
                 fillPaint.color = 0xffffbe60.toInt()
                 canvas.drawRoundRect(x - 7, y - 5, x + 7, y + 5, 2f, 2f, fillPaint)
             } else {
@@ -639,7 +640,12 @@ class GameRenderer(context: android.content.Context) {
             textPaint.textAlign = Paint.Align.CENTER
             textPaint.textSize = 34f * hudScale
             textPaint.color = if (engine.waveDirector.currentPlan.isHellhoundWave) 0xFFFF3322.toInt() else 0xFFFFB452.toInt()
-            canvas.drawText("RONDA ${String.format("%02d", engine.waveDirector.currentWave)}", screenW * 0.5f, margin + 36f * hudScale, textPaint)
+            val heading = when {
+                engine.intermission > 0f -> "TREGUA  " + kotlin.math.ceil(engine.intermission).toInt() + " s"
+                engine.training.step > 0 -> "INSTRUCCIÓN  " + minOf(8,engine.training.step) + " / 8"
+                else -> "RONDA " + engine.waveDirector.currentWave
+            }
+            canvas.drawText(heading, screenW * 0.5f, margin + 36f * hudScale, textPaint)
 
             textPaint.textSize = 19f * hudScale
             textPaint.color = 0xFF99CCEE.toInt()
@@ -667,11 +673,6 @@ class GameRenderer(context: android.content.Context) {
             canvas.drawText("CADENCIA TURBO ${String.format("%.1fs", engine.player.rapidFireTimer)}", screenW * 0.5f, pPillY, textPaint)
             pPillY += 26f * hudScale
         }
-        if (engine.player.tripleShotTimer > 0f) {
-            textPaint.color = 0xFF00E5FF.toInt()
-            canvas.drawText("DISPARO TRIPLE ${String.format("%.1fs", engine.player.tripleShotTimer)}", screenW * 0.5f, pPillY, textPaint)
-            pPillY += 26f * hudScale
-        }
         if (engine.player.overdriveTimer > 0f) {
             textPaint.color = 0xFFFF44F0.toInt()
             canvas.drawText("ADRENALINA ${String.format("%.1fs", engine.player.overdriveTimer)}", screenW * 0.5f, pPillY, textPaint)
@@ -693,7 +694,7 @@ class GameRenderer(context: android.content.Context) {
         }
 
         // Zombies Power-Up / Purchase / Power-On Event Banner
-        if (engine.powerUpBannerTimer > 0f) {
+        if (engine.powerUpBannerTimer > 0f && engine.training.step == 0) {
             val a = (engine.powerUpBannerTimer / 0.55f).coerceIn(0f, 1f)
             val yPos = if (engine.waveBannerTimer > 0f) screenH * 0.42f else screenH * 0.30f
             textPaint.textAlign = Paint.Align.CENTER
@@ -723,13 +724,23 @@ class GameRenderer(context: android.content.Context) {
         drawHudButton(
             canvas,
             engine.touch.bombBtnRect,
-            "PULSO ×${engine.player.bombs}",
+            "GRANADA ×${engine.player.bombs}",
             if (hasBomb) 0xFFFF5533.toInt() else 0xFF444455.toInt(),
             if (hasBomb) 1f else 0.25f,
             engine.touch.bombPressedVisual
         )
 
         drawWeaponPill(canvas, engine, hudScale)
+        val gun = engine.player.activeWeapon
+        val ammo = engine.touch.reloadBtnRect
+        val label = when {
+            engine.player.needsKnife -> "CUCHILLO"
+            gun.reload > 0f -> "RECARGANDO…"
+            gun.magazine + gun.reserve == 0 -> "CAMBIA DE ARMA"
+            else -> gun.magazine.toString() + " / " + gun.reserve + if (engine.gamepad.connected) "   R3" else "   RECARGAR"
+        }
+        drawTacticalButton(canvas,ammo,label,0xffffb452.toInt(),gun.reload > 0f)
+        drawInstruction(canvas,engine)
 
         // Bottom-Center Contextual Interact Button (only visible near doors/stations)
         val act = engine.nearbyAction
@@ -791,7 +802,22 @@ class GameRenderer(context: android.content.Context) {
 
         // Key stations (Power = yellow, Box = gold, PaP = purple)
         for (st in m.interactables) {
+            val x = r.left + st.x*sx
+            val y = r.top + st.y*sy
+            if (st.kind == InteractableKind.WORKBENCH || st.kind == InteractableKind.SUPPLY) {
+                strokePaint.color = if (st.kind == InteractableKind.SUPPLY) 0xff9affbf.toInt() else 0xffffb452.toInt()
+                strokePaint.strokeWidth = 3f
+                if (st.kind == InteractableKind.SUPPLY) {
+                    canvas.drawLine(x-6,y,x+6,y,strokePaint)
+                    canvas.drawLine(x,y-6,x,y+6,strokePaint)
+                } else {
+                    canvas.drawLine(x-5,y+5,x+3,y-3,strokePaint)
+                    canvas.drawArc(x-1,y-7,x+7,y+1,0f,270f,false,strokePaint)
+                }
+                continue
+            }
             val dotCol = when (st.kind) {
+                InteractableKind.PERK_MACHINE -> 0xff7ac9ff.toInt()
                 InteractableKind.POWER_SWITCH -> if (m.powerOn) 0xFFB7CA5A.toInt() else 0xFFFFEE22.toInt()
                 InteractableKind.MYSTERY_BOX -> 0xFFFFB452.toInt()
                 InteractableKind.PACK_A_PUNCH -> 0xFFDD44FF.toInt()
@@ -857,7 +883,7 @@ class GameRenderer(context: android.content.Context) {
         textPaint.textAlign = Paint.Align.CENTER
         textPaint.textSize = 17f * s
         textPaint.color = col
-        atlas.draw(canvas, 14, slot.id.ordinal, r.centerX(), r.top - 13f * s, 91f * s)
+        atlas.draw(canvas, 14, slot.id.ordinal, r.left - 46f * s, r.centerY(), 82f * s)
         val prefix = if (slot.packAPunched) "★ " else ""
         textPaint.textSize *= minOf(1f, (r.width() - 12) / textPaint.measureText("$prefix${slot.activeName}"))
         canvas.drawText("$prefix${slot.activeName}", r.centerX(), r.centerY() - 2f * s, textPaint)
@@ -1038,34 +1064,119 @@ class GameRenderer(context: android.content.Context) {
         drawTacticalButton(canvas, backBtnRect, "VOLVER", 0xFFE66B46.toInt(), false)
     }
 
+    private fun line(c: Canvas, value: String, y: Float, size: Float, color: Int = Color.WHITE) {
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.color = color
+        textPaint.textSize = screenH * size
+        textPaint.textSize *= minOf(1f,screenW*.78f/textPaint.measureText(value))
+        c.drawText(value,screenW/2,screenH*y,textPaint)
+    }
+
+    private fun drawGrenade(c: Canvas, g: GameEngine.Grenade, aim: Boolean) {
+        strokePaint.strokeWidth = 3f
+        strokePaint.color = if (aim) 0xffffcf73.toInt() else 0xffff6232.toInt()
+        if (aim) c.drawLine(g.originX,g.originY,g.x,g.y,strokePaint)
+        c.drawCircle(g.x,g.y,g.radius,strokePaint)
+        fillPaint.color = strokePaint.color
+        val t = ((1.2f-g.fuse)*2.5f).coerceIn(0f,1f)
+        c.drawCircle(g.originX+(g.x-g.originX)*t,g.originY+(g.y-g.originY)*t,10f,fillPaint)
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.textSize = 24f
+        textPaint.color = Color.WHITE
+        c.drawText(if (aim) "SOLTAR" else (kotlin.math.ceil(g.fuse*10)/10).toString()+" s",g.x,g.y-20,textPaint)
+    }
+
+    private fun drawInstruction(c: Canvas, e: GameEngine) {
+        val t = e.training
+        if (t.step == 0 && (e.intermission <= 0f || e.waveDirector.currentWave != 1)) return
+        val gold = 0xffffc165.toInt()
+        fillPaint.color = 0xe1111513.toInt()
+        c.drawRect(screenW*.18f,screenH*.71f,screenW*.71f,screenH*.79f,fillPaint)
+        val msg = if (t.step == 0) "Busca la llave inglesa en el mapa para mejorar tu arma" else t.hint(e.gamepad.connected)
+        textPaint.color = gold
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.textSize = screenH*.031f
+        textPaint.textSize *= minOf(1f,screenW*.50f/textPaint.measureText(msg))
+        c.drawText(msg,screenW*.445f,screenH*.76f,textPaint)
+        if (t.step == 0) return
+        strokePaint.color = gold
+        strokePaint.strokeWidth = if (t.elapsed%8f < 1.5f) 6f else 3f
+        val pulse = 1f + .12f*sin(t.elapsed*6f)
+        if (t.x != e.player.pos.x || t.y != e.player.pos.y) {
+            val x = (screenW/2+(t.x-cameraX)*zoom).coerceIn(screenW*.06f,screenW*.94f)
+            val y = (screenH/2+(t.y-cameraY)*zoom).coerceIn(screenH*.18f,screenH*.68f)
+            c.drawCircle(x,y,38f*zoom*pulse,strokePaint)
+            if (t.step == 1) c.drawText("DESTINO",x,y+70f*zoom,textPaint)
+        }
+        if (e.gamepad.connected) return
+        val ctrl = when (t.step) {
+            1,2 -> {
+                val x = screenW*(if (t.step==1) .14f else .8f)
+                val y = screenH*.65f
+                strokePaint.color = 0xffb5c8bf.toInt()
+                c.drawCircle(x,y,48f*zoom,strokePaint)
+                fillPaint.color = 0x99b5c8bf.toInt()
+                c.drawCircle(x+sin(t.elapsed*3f)*26f*zoom,y,20f*zoom,fillPaint)
+                null
+            }
+            3 -> e.touch.reloadBtnRect
+            4 -> e.touch.dashBtnRect
+            5 -> e.touch.bombBtnRect
+            6,7 -> if (e.nearbyAction != null) e.touch.interactBtnRect else if (e.player.activeWeapon.mods.isNotEmpty()) e.touch.reloadBtnRect else null
+            8 -> if (e.player.activeWeaponIndex == 0) e.touch.swapWeaponBtnRect else null
+            else -> null
+        }
+        if (ctrl != null) c.drawRoundRect(ctrl,12f,12f,strokePaint)
+    }
+
+    private fun drawShop(c: Canvas, e: GameEngine) {
+        drawDimBackdrop(c)
+        val gold = 0xffffb452.toInt()
+        val w = e.player.activeWeapon
+        val title = if (e.shop.perkType != null) "VENTAJAS  " + e.player.perkCount() + "/4" else e.shop.label
+        line(c,title + "    /    " + e.player.essence + " PTS",.115f,.052f,gold)
+        line(c,w.activeName + "   •   " + w.mods.joinToString("   /   ") { it.title }.ifEmpty { "Sin accesorios" },.18f,.028f)
+        for ((i,item) in e.offers.withIndex()) {
+            val left = if (e.offers.size <= 4) .345f else .18f + (i/4)*.33f
+            val top = .235f + (i%4)*.098f + maxOf(0,4-e.offers.size)*.049f
+            rows[i].offsetTo(screenW*left,screenH*top)
+            val color = if (item.blocked != null || item.cost > e.player.essence) 0xffb49a86.toInt() else gold
+            drawTacticalButton(c,rows[i],item.name + "   " + item.cost,color,i == e.menuFocusIndex)
+        }
+        val item = e.offers[e.menuFocusIndex]
+        line(c,item.detail,.68f,.033f)
+        val left = e.player.essence-item.cost
+        val reason = item.blocked ?: if (left < 0) "Faltan " + -left + " puntos" else null
+        line(c,reason ?: "Saldo tras la compra   " + left + " PTS",.75f,.032f,if (reason == null) gold else 0xffff8866.toInt())
+        drawTacticalButton(c,primary,if (reason == null) "CONFIRMAR" else "NO DISPONIBLE",gold,reason == null)
+        drawTacticalButton(c,secondary,"VOLVER",Color.WHITE,false)
+    }
+
     private fun drawHowToPlay(canvas: Canvas, engine: GameEngine) {
         drawDimBackdrop(canvas)
-        val cx = screenW * 0.5f
-        val s = (screenH / 1080f).coerceIn(0.65f, 1.35f)
-
-        textPaint.textAlign = Paint.Align.CENTER
-        textPaint.textSize = 48f * s
-        textPaint.color = 0xFFE7E2D3.toInt()
-        canvas.drawText("GUÍA MODO ZOMBIES", cx, screenH * 0.11f, textPaint)
-
-        val lines = arrayOf(
-            "Muévete con el stick izquierdo. Apunta y dispara con el derecho.",
-            "Usa la esquiva y la granada de pulso para escapar de la horda.",
-            "Acércate y toca el botón central para comprar. En mando usa X para interactuar e Y para cambiar.",
-            "Activa el generador para alimentar el banco de armas y las estaciones de ventajas.",
-            "Los botiquines restauran 35 HP. Sobrevivir a una ronda restaura 15 HP.",
-            "Tras diez segundos sin daño recuperas una placa de 25 puntos.",
-            "Los sabuesos llegan en las rondas 4, 9, 14… y un jefe cada cinco rondas."
-        )
-        textPaint.textSize = 23f * s
-        var y = screenH * 0.22f
-        for (i in lines.indices) {
-            textPaint.color = if (i % 2 == 0) Color.WHITE else 0xFFAADDEE.toInt()
-            canvas.drawText(lines[i], cx, y, textPaint)
-            y += 62f * s
-        }
-
-        drawTacticalButton(canvas, backBtnRect, "VOLVER", 0xFFE7E2D3.toInt(), true)
+        val gold = 0xffffb452.toInt()
+        val guide = engine.guide
+        val intro = engine.state == GameState.TRAINING_PROMPT
+        line(canvas,if (intro) "INSTRUCCIÓN   /   BÚNKER 17" else "GUÍA DE SUPERVIVENCIA",.15f,.054f,gold)
+        val lines = if (guide) {
+            val m = engine.map
+            val st = m.interactables[engine.guidePage]
+            val door = m.doors.firstOrNull { it.unlocksZoneB == st.zoneId }
+            listOf(st.label + "   /   " + m.zones.first { it.id == st.zoneId }.name,
+                if (!m.isZoneUnlocked(st.zoneId)) "Abre " + door?.label + " • " + door?.cost + " PTS"
+                else if (st.requiresPower && !m.powerOn) "Activa el generador" else "Sector abierto",
+                "Posición   " + (100*st.x/m.width).toInt() + "% desde la izquierda   /   " + (100*st.y/m.height).toInt() + "% desde arriba",
+                "Llave • accesorios     + • suministros     Azul • ventajas     Violeta • banco",
+                "Recarga con el contador o R3. Mantén GRANADA o L1 para apuntar y suelta.")
+        } else listOf(
+            "El stick izquierdo mueve al personaje. El derecho apunta y dispara.",
+            "Toca la munición para recargar. Toca el arma para cambiar. En mando usa R3 e Y.",
+            "Mantén GRANADA o L1, apunta y suelta. Esquiva con EVADIR o A.",
+            "Acércate y toca el botón central o pulsa X. Compra accesorios en la llave inglesa.",
+            "El entrenamiento usa puntos de práctica y no afecta a tus récords.")
+        lines.forEachIndexed { i,v -> line(canvas,v,.285f+i*.099f,.032f) }
+        drawTacticalButton(canvas,primary,if (guide) "SIGUIENTE PUESTO" else "ENTRENAR",gold,guide || engine.menuFocusIndex == 0)
+        drawTacticalButton(canvas,secondary,if (intro) "IR A LA PARTIDA" else "VOLVER",Color.WHITE,!guide && engine.menuFocusIndex == 1)
     }
 
     private fun drawPauseOverlay(canvas: Canvas, engine: GameEngine) {
@@ -1079,54 +1190,8 @@ class GameRenderer(context: android.content.Context) {
         drawTacticalButton(canvas, pauseResumeRect, "REANUDAR", 0xFFE7E2D3.toInt(), engine.menuFocusIndex == 0)
         drawTacticalButton(canvas, pauseRestartRect, "REINICIAR MAPA", 0xFFA3B949.toInt(), engine.menuFocusIndex == 1)
         drawTacticalButton(canvas, pauseSettingsRect, "AJUSTES", 0xFFFFB452.toInt(), engine.menuFocusIndex == 2)
-        drawTacticalButton(canvas, pauseMenuRect, "MENÚ PRINCIPAL", 0xFFE66B46.toInt(), engine.menuFocusIndex == 3)
-    }
-
-    private fun drawUpgradeOverlay(canvas: Canvas, engine: GameEngine) {
-        drawDimBackdrop(canvas)
-        val s = (screenH / 1080f).coerceIn(0.65f, 1.35f)
-        textPaint.textAlign = Paint.Align.CENTER
-        textPaint.textSize = 50f * s
-        textPaint.color = 0xFFA3B949.toInt()
-        canvas.drawText("RONDA ${engine.waveDirector.currentWave} COMPLETADA", screenW * 0.5f, screenH * 0.13f, textPaint)
-        textPaint.textSize = 25f * s
-        textPaint.color = Color.WHITE
-        canvas.drawText("ELIGE UNA MEJORA  •  RESERVA ${engine.player.essence} PTS", screenW * 0.5f, screenH * 0.19f, textPaint)
-
-        val choices = engine.upgrades.currentChoices
-        for (i in choices.indices) {
-            val u = choices[i]
-            val r = upgradeCardRects[i]
-            val focused = engine.menuFocusIndex == i
-            val col = if (focused) 0xffffb452.toInt() else 0xff969c90.toInt()
-
-            fillPaint.color = Color.argb(if (focused) 210 else 175, 10, 14, 28)
-            canvas.drawRoundRect(r, 20f, 20f, fillPaint)
-            strokePaint.color = col
-            strokePaint.alpha = if (focused) 255 else 170
-            strokePaint.strokeWidth = if (focused) 5f else 3f
-            canvas.drawRoundRect(r, 20f, 20f, strokePaint)
-
-            atlas.prop(canvas, if (u.maxStacks == 0) 1 else 0, u.ordinal % 3,
-                r.centerX() - 48f * s, r.top + 77f * s, 96f * s, 96f * s)
-            val stacks = engine.upgrades.getStacks(u)
-            textPaint.textAlign = Paint.Align.CENTER
-            textPaint.textSize = 20f * s
-            textPaint.color = col
-            canvas.drawText(if (u.maxStacks == 0) "SUMINISTRO" else "NIVEL ${stacks + 1} / ${u.maxStacks}", r.centerX(), r.top + 48f * s, textPaint)
-
-            textPaint.textSize = 29f * s
-            textPaint.color = Color.WHITE
-            canvas.drawText(u.title, r.centerX(), r.centerY() - 20f * s, textPaint)
-
-            textPaint.textSize = 21f * s
-            textPaint.color = 0xFFCCE2FF.toInt()
-            drawWrappedCenterText(canvas, u.description, r.centerX(), r.centerY() + 34f * s, r.width() - 36f, 28f * s)
-
-            textPaint.textSize = 19f * s
-            textPaint.color = col
-            canvas.drawText("[ TOCAR PARA ELEGIR ]", r.centerX(), r.bottom - 28f * s, textPaint)
-        }
+        drawTacticalButton(canvas,guideBtn,"GUÍA",Color.WHITE,engine.menuFocusIndex == 4)
+        drawTacticalButton(canvas, pauseMenuRect, if (engine.training.step > 0) "SALTAR TUTORIAL" else "MENÚ PRINCIPAL", 0xFFE66B46.toInt(), engine.menuFocusIndex == 3)
     }
 
     private fun drawGameOverOverlay(canvas: Canvas, engine: GameEngine) {

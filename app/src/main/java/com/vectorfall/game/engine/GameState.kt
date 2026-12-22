@@ -6,7 +6,7 @@ enum class GameState {
     HOW_TO_PLAY,
     PLAYING,
     PAUSED,
-    UPGRADE_SELECT,
+    SHOP, TRAINING_PROMPT,
     GAME_OVER,
     SETTINGS
 }

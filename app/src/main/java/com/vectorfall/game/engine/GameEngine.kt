@@ -33,7 +33,8 @@ import com.vectorfall.game.persistence.CareerStats
 import com.vectorfall.game.persistence.GameSettings
 import com.vectorfall.game.persistence.PersistenceManager
 import com.vectorfall.game.render.GameRenderer
-import com.vectorfall.game.upgrades.UpgradeManager
+import com.vectorfall.game.weapons.Mod
+import com.vectorfall.game.weapons.PerkType
 import com.vectorfall.game.waves.ComboSystem
 import com.vectorfall.game.waves.WaveDirector
 import com.vectorfall.game.weapons.WeaponId
@@ -67,7 +68,46 @@ class GameEngine(context: Context) {
     val player = Player()
     val waveDirector = WaveDirector()
     val combo = ComboSystem()
-    val upgrades = UpgradeManager()
+    val training = Training(this)
+    private val prefs = context.getSharedPreferences("survival", Context.MODE_PRIVATE)
+    var intermission = 0f
+    private var dropWait = 0f
+    private var firstRun = false
+    var offers = emptyList<Offer>()
+    lateinit var shop: MapInteractable
+    var guide = false
+    var guidePage = 0
+    private fun resetControls() {
+        touch.reset()
+        input.aiming = false
+        input.clearLatches()
+    }
+
+    private fun play() {
+        if (prefs.getBoolean("trained",false)) {
+            state = GameState.MAP_SELECT
+            menuFocusIndex = selectedMap.ordinal
+        } else {
+            state = GameState.TRAINING_PROMPT
+            menuFocusIndex = 0
+        }
+    }
+
+    fun finishTraining() {
+        prefs.edit().putBoolean("trained",true).apply()
+        training.begin(0)
+        resetControls()
+        player.reset()
+        state = GameState.MAP_SELECT
+        menuFocusIndex = selectedMap.ordinal
+    }
+
+    private fun closeShop() {
+        offers = emptyList()
+        menuFocusIndex = 0
+        resetControls()
+        state = GameState.PLAYING
+    }
     val renderer = GameRenderer(context)
 
     // Zero-GC object pools
@@ -158,12 +198,12 @@ class GameEngine(context: Context) {
         audio.resume()
     }
 
-    fun onPause() {
+    @Synchronized fun onPause() {
         if (state == GameState.PLAYING) {
             state = GameState.PAUSED
             menuFocusIndex = 0
         }
-        touch.reset()
+        resetControls()
         audio.pause()
     }
 
@@ -172,26 +212,41 @@ class GameEngine(context: Context) {
         audio.stop()
     }
 
-    fun onResize(w: Int, h: Int) {
+    @Synchronized fun onResize(w: Int, h: Int) {
         screenW = w.toFloat().coerceAtLeast(1f)
         screenH = h.toFloat().coerceAtLeast(1f)
         touch.resize(screenW, screenH)
         renderer.onResize(screenW, screenH)
     }
 
-    fun onTouchEvent(event: MotionEvent): Boolean {
+    @Synchronized fun onTouchEvent(event: MotionEvent): Boolean {
         return touch.onTouchEvent(event, state == GameState.PLAYING, input)
     }
 
-    fun onGenericMotionEvent(event: MotionEvent): Boolean {
+    @Synchronized fun onGenericMotionEvent(event: MotionEvent): Boolean {
         return gamepad.onGenericMotionEvent(event, state == GameState.PLAYING, input)
     }
 
-    fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+    @Synchronized fun onGrenadeRelease() = input.releaseGrenade()
+
+    @Synchronized fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         return gamepad.onKeyDown(keyCode, event, state == GameState.PLAYING, input)
     }
 
-    fun onBackPressed(): Boolean {
+    @Synchronized fun onBackPressed(): Boolean {
+        resetControls()
+        if (guide) {
+            guide = false
+            return true
+        }
+        if (state == GameState.SHOP) {
+            closeShop()
+            return true
+        }
+        if (state == GameState.TRAINING_PROMPT) {
+            state = GameState.MAIN_MENU
+            return true
+        }
         return when (state) {
             GameState.PLAYING -> {
                 state = GameState.PAUSED
@@ -217,16 +272,24 @@ class GameEngine(context: Context) {
         }
     }
 
-    fun startNewRun(mapId: MapId = selectedMap) {
+    fun startNewRun(mapId: MapId = selectedMap, practice: Boolean = false) {
         selectedMap = mapId
         map.load(mapId)
         flow.reset()
         aftermath.clear()
 
         player.reset(map.playerSpawn.x, map.playerSpawn.y)
+        menuFocusIndex = 0
         waveDirector.reset()
         combo.reset()
-        upgrades.reset()
+        resetControls()
+        guide = false
+        grenades.clear()
+        intermission = 0f
+        dropWait = 0f
+        firstRun = !practice && !prefs.getBoolean("played",false)
+        if (firstRun) prefs.edit().putBoolean("played",true).apply()
+        if (practice) prefs.edit().putBoolean("trained",false).apply()
 
         enemies.clear()
         playerBullets.clear()
@@ -263,13 +326,14 @@ class GameEngine(context: Context) {
         audio.isHellhoundMusic = false
 
         state = GameState.PLAYING
-        beginNextWave()
+        training.begin(if (practice) 1 else 0)
+        if (practice) waveBannerTimer = 0f else beginNextWave()
     }
 
     private fun beginNextWave() {
         val plan = waveDirector.startNextWave()
         field.play(if (plan.isBossWave || plan.isHellhoundWave) 10 else 15, 0.67f)
-        roundGraceTimer = if (plan.waveNumber == 1) 1.0f else 2.4f
+        roundGraceTimer = if (plan.waveNumber == 1) 1.0f else 0f
         waveBannerTimer = 2.8f
 
         audio.isBossMusic = plan.isBossWave
@@ -322,7 +386,7 @@ class GameEngine(context: Context) {
     /**
      * Fixed-timestep update called at 60Hz from GameLoop.
      */
-    fun update(rawDt: Float) {
+    @Synchronized fun update(rawDt: Float) {
         uiAnimTime += rawDt
 
         if (state != GameState.PLAYING) {
@@ -346,8 +410,7 @@ class GameEngine(context: Context) {
         if (input.pauseRequested) {
             state = GameState.PAUSED
             menuFocusIndex = 0
-            touch.reset()
-            input.clearLatches()
+            resetControls()
             return
         }
 
@@ -355,10 +418,13 @@ class GameEngine(context: Context) {
         if (hitStopTimer > 0f) {
             hitStopTimer -= rawDt
             screenShake = (screenShake - rawDt * 1.4f).coerceAtLeast(0f)
-            input.clearLatches()
             return
         }
 
+        if (input.interactRequested) {
+            executeNearbyAction()
+            if (state == GameState.SHOP) return
+        }
         // Brief slow-mo on boss kill, nuke, or bomb detonation
         val dt = if (slowMoTimer > 0f) {
             slowMoTimer -= rawDt
@@ -393,9 +459,13 @@ class GameEngine(context: Context) {
         updatePlayer(dt)
         field.tick(dt, player, selectedMap.ordinal)
 
-        if (roundGraceTimer > 0f) {
+        dropWait -= dt
+        if (intermission > 0f) {
+            intermission = (intermission - rawDt).coerceAtLeast(0f)
+            if (intermission == 0f && training.step == 0) beginNextWave()
+        } else if (training.step == 0 && roundGraceTimer > 0f) {
             roundGraceTimer = (roundGraceTimer - dt).coerceAtLeast(0f)
-        } else {
+        } else if (training.step == 0) {
             updateWaveDirector(dt)
         }
 
@@ -404,6 +474,8 @@ class GameEngine(context: Context) {
         updateMines(dt)
         updateHazards(dt)
         updateProjectiles(dt)
+        updateGrenades(dt)
+        if (training.step > 0) training.tick(dt)
         updatePickups(dt)
         updateParticles(dt)
         updateFloatTexts(dt)
@@ -414,19 +486,33 @@ class GameEngine(context: Context) {
         // Refresh contextual Zombies nearby action
         nearbyAction = map.findNearestAction(
             player.pos.x, player.pos.y,
-            player.essence, player.perks,
-            player.activeWeapon.packAPunched, player.activeWeapon.id
+            player.essence
         )
+        if (training.step > 0 && nearbyAction?.let { training.allows(it) } != true) nearbyAction = null
+        if (firstRun && powerUpBannerTimer <= 0f) {
+            val kind = (nearbyAction as? NearbyAction.Station)?.station?.kind
+            val hint = when {
+                kind == InteractableKind.POWER_SWITCH -> "Activa el generador para usar el banco"
+                kind == InteractableKind.PACK_A_PUNCH && !map.powerOn -> "Busca el generador amarillo"
+                player.activeWeapon.reserve < player.activeWeapon.capacity -> "Compra munición en el puesto +"
+                else -> null
+            }
+            if (hint != null && !prefs.getBoolean(hint,false)) {
+                prefs.edit().putBoolean(hint,true).apply()
+                announcePowerUp("CONSEJO",hint,0xffffba51.toInt())
+            }
+        }
         touch.interactVisible = nearbyAction != null
         touch.swapVisible = player.hasSecondaryWeapon
 
-        // Check wave clear -> Zombies round reward + roguelite upgrade draft
-        if (state == GameState.PLAYING && roundGraceTimer <= 0f && waveDirector.isWaveCleared(enemies.activeCount, portals.activeCount)) {
+        if (training.step == 0 && intermission == 0f && state == GameState.PLAYING && roundGraceTimer <= 0f && waveDirector.isWaveCleared(enemies.activeCount, portals.activeCount)) {
             hazards.clear()
-            player.heal(15)
+            mines.clear()
+            enemyBullets.clear()
+            intermission = 12f
             val wasHellhound = waveDirector.currentPlan.isHellhoundWave
             val waveBonus = 250 * waveDirector.currentWave
-            val essenceBonus = 200 + waveDirector.currentWave * 50
+            val essenceBonus = minOf(400,100 + waveDirector.currentWave * 15)
             score += waveBonus
             player.essence += essenceBonus
             spawnFloatText(player.pos.x, player.pos.y - 45f, "RONDA SUPERADA +$essenceBonus PTS", 0xFFA3B949.toInt(), 1.3f, 1.25f)
@@ -434,10 +520,6 @@ class GameEngine(context: Context) {
                 spawnPickup(player.pos.x + 55f, player.pos.y, PickupType.MAX_CHARGE)
             }
             audio.play(SfxType.UPGRADE, 0.85f, 0.03f)
-            upgrades.rollChoices(rng)
-            menuFocusIndex = 0
-            touch.reset()
-            state = GameState.UPGRADE_SELECT
         }
 
         input.clearLatches()
@@ -460,7 +542,7 @@ class GameEngine(context: Context) {
                 if (input.uiNavDir != 0) menuFocusIndex = (menuFocusIndex + input.uiNavDir + 3) % 3
                 if (input.uiConfirm) {
                     when (menuFocusIndex) {
-                        0 -> { state = GameState.MAP_SELECT; menuFocusIndex = selectedMap.ordinal }
+                        0 -> play()
                         1 -> { state = GameState.HOW_TO_PLAY; menuFocusIndex = 0 }
                         2 -> { previousStateForSettings = GameState.MAIN_MENU; state = GameState.SETTINGS; menuFocusIndex = 0 }
                     }
@@ -471,11 +553,11 @@ class GameEngine(context: Context) {
                     when {
                         renderer.menuPlayRect.contains(tx, ty) -> {
                             audio.play(SfxType.UPGRADE, 0.7f)
-                            state = GameState.MAP_SELECT
-                            menuFocusIndex = selectedMap.ordinal
+                            play()
                         }
                         renderer.menuHowToRect.contains(tx, ty) -> {
                             audio.play(SfxType.PICKUP, 0.6f)
+                            menuFocusIndex = 0
                             state = GameState.HOW_TO_PLAY
                         }
                         renderer.menuSettingsRect.contains(tx, ty) -> {
@@ -517,64 +599,55 @@ class GameEngine(context: Context) {
                 }
             }
 
-            GameState.HOW_TO_PLAY -> {
-                if (input.uiBack || input.uiConfirm || (tap && renderer.backBtnRect.contains(tx, ty))) {
-                    audio.play(SfxType.PICKUP, 0.5f)
-                    state = GameState.MAIN_MENU
+            GameState.TRAINING_PROMPT, GameState.HOW_TO_PLAY -> {
+                if (input.uiNavDir != 0) menuFocusIndex = 1 - menuFocusIndex
+                if (input.uiBack) { state = GameState.MAIN_MENU; menuFocusIndex = 0 }
+                else if (tap && renderer.primary.contains(tx,ty) || input.uiConfirm && menuFocusIndex == 0)
+                    startNewRun(MapId.BUNKER_NEON,true)
+                else if (tap && renderer.secondary.contains(tx,ty) || input.uiConfirm && menuFocusIndex == 1) {
+                    if (state == GameState.TRAINING_PROMPT) finishTraining()
+                    else { state = GameState.MAIN_MENU; menuFocusIndex = 0 }
                 }
             }
 
             GameState.PAUSED -> {
-                if (input.uiNavDir != 0) menuFocusIndex = (menuFocusIndex + input.uiNavDir + 4) % 4
-                if (input.uiBack) {
-                    state = GameState.PLAYING
+                if (guide) {
+                    if (input.uiBack || tap && renderer.secondary.contains(tx,ty)) guide = false
+                    else if (input.uiNavDir != 0 || input.uiConfirm || tap)
+                        guidePage = (guidePage + (if (input.uiNavDir < 0) -1 else 1) + map.interactables.size) % map.interactables.size
                     return
                 }
-                if (input.uiConfirm) {
-                    when (menuFocusIndex) {
-                        0 -> state = GameState.PLAYING
-                        1 -> startNewRun(selectedMap)
-                        2 -> { previousStateForSettings = GameState.PAUSED; state = GameState.SETTINGS }
-                        3 -> { state = GameState.MAIN_MENU; configureMenuShowcase() }
+                if (input.uiNavDir != 0) menuFocusIndex = (menuFocusIndex + input.uiNavDir + 5) % 5
+                when {
+                    input.uiBack || tap && renderer.pauseResumeRect.contains(tx,ty) || input.uiConfirm && menuFocusIndex == 0 -> state = GameState.PLAYING
+                    tap && renderer.pauseRestartRect.contains(tx,ty) || input.uiConfirm && menuFocusIndex == 1 -> startNewRun(selectedMap,training.step > 0)
+                    tap && renderer.pauseSettingsRect.contains(tx,ty) || input.uiConfirm && menuFocusIndex == 2 -> {
+                        previousStateForSettings = GameState.PAUSED
+                        state = GameState.SETTINGS
                     }
-                    return
-                }
-                if (tap) {
-                    when {
-                        renderer.pauseResumeRect.contains(tx, ty) -> state = GameState.PLAYING
-                        renderer.pauseRestartRect.contains(tx, ty) -> startNewRun(selectedMap)
-                        renderer.pauseSettingsRect.contains(tx, ty) -> {
-                            previousStateForSettings = GameState.PAUSED
-                            state = GameState.SETTINGS
-                        }
-                        renderer.pauseMenuRect.contains(tx, ty) -> {
-                            state = GameState.MAIN_MENU
-                            configureMenuShowcase()
-                        }
+                    tap && renderer.pauseMenuRect.contains(tx,ty) || input.uiConfirm && menuFocusIndex == 3 -> {
+                        if (training.step > 0) finishTraining()
+                        else { state = GameState.MAIN_MENU; configureMenuShowcase() }
+                    }
+                    tap && renderer.guideBtn.contains(tx,ty) || input.uiConfirm && menuFocusIndex == 4 -> {
+                        guide = true
+                        guidePage = map.interactables.lastIndex
                     }
                 }
             }
 
-            GameState.UPGRADE_SELECT -> {
-                val count = upgrades.currentChoices.size
-                if (count == 0) {
-                    state = GameState.PLAYING
-                    beginNextWave()
-                    return
-                }
-                if (input.uiNavDir != 0) menuFocusIndex = (menuFocusIndex + input.uiNavDir + count) % count
-                if (input.uiConfirm) {
-                    selectUpgrade(menuFocusIndex)
-                    return
-                }
-                if (tap) {
-                    for (i in 0 until count) {
-                        if (renderer.upgradeCardRects[i].contains(tx, ty)) {
-                            selectUpgrade(i)
-                            return
-                        }
-                    }
-                }
+            GameState.SHOP -> {
+                if (input.uiNavDir != 0) menuFocusIndex = (menuFocusIndex + input.uiNavDir + offers.size) % offers.size
+                if (input.uiBack || tap && renderer.secondary.contains(tx,ty)) closeShop()
+                else if (input.uiConfirm || tap && renderer.primary.contains(tx,ty)) {
+                    val offer = offers[menuFocusIndex]
+                    if (Catalog.buy(map,player,shop,offer,training.step > 0)) {
+                        audio.play(SfxType.BUY_SUCCESS,0.8f)
+                        spawnFloatText(player.pos.x,player.pos.y-50f,offer.name,0xffb7ca5a.toInt())
+                        closeShop()
+                    } else audio.play(SfxType.BUY_DENY,0.75f)
+                } else if (tap) for (i in offers.indices)
+                    if (renderer.rows[i].contains(tx,ty)) menuFocusIndex = i
             }
 
             GameState.GAME_OVER -> {
@@ -653,19 +726,6 @@ class GameEngine(context: Context) {
         }
     }
 
-    private fun selectUpgrade(index: Int) {
-        val chosen = upgrades.currentChoices.getOrNull(index) ?: return
-        upgrades.applyUpgrade(chosen, player, combo)
-        audio.play(SfxType.UPGRADE, 0.9f, 0.02f)
-        haptics.dashPulse()
-        spawnRing(player.pos.x, player.pos.y, chosen.accentColor, 0.45f, 18f, 220f)
-        state = GameState.PLAYING
-        beginNextWave()
-    }
-
-    // =========================================================================
-    // ZOMBIES INTERACTABLES (Mystery Box Roulette, Laser Traps, Doors, Perks, PaP)
-    // =========================================================================
     private fun updateInteractables(dt: Float) {
         trapTickAccum += dt
         val runTrapTick = trapTickAccum >= 0.14f
@@ -736,7 +796,8 @@ class GameEngine(context: Context) {
     }
 
     private fun executeNearbyAction() {
-        val action = nearbyAction ?: return
+        val action = map.findNearestAction(player.pos.x,player.pos.y,player.essence) ?: return
+        if (training.step > 0 && !training.allows(action)) return
         if (!action.available) {
             audio.play(SfxType.BUY_DENY, 0.7f, 0.04f)
             spawnFloatText(action.x, action.y - 36f, action.subLabel, 0xFFFF4455.toInt(), 0.9f, 1.0f)
@@ -788,7 +849,8 @@ class GameEngine(context: Context) {
                     player.essence -= st.cost
                     st.boxPhase = BoxPhase.ROLLING
                     st.boxTimer = 2.0f
-                    st.boxResultWeapon = WeaponId.rollMysteryBox(rng, player.activeWeapon.id)
+                    val other = if (player.hasSecondaryWeapon) player.weapons[1-player.activeWeaponIndex].id else null
+                    st.boxResultWeapon = WeaponId.rollMysteryBox(rng,player.activeWeapon.id,other)
                     audio.play(SfxType.MYSTERY_BOX, 0.95f, 0.01f)
                     haptics.lightTap()
                     spawnRing(st.x, st.y, 0xFFFFB452.toInt(), 0.45f, 18f, 140f)
@@ -804,44 +866,13 @@ class GameEngine(context: Context) {
                 }
             }
 
-            InteractableKind.PACK_A_PUNCH -> {
-                if (map.powerOn && !player.activeWeapon.packAPunched && player.essence >= st.cost) {
-                    player.essence -= st.cost
-                    player.activeWeapon.packAPunched = true
-                    audio.play(SfxType.PACK_A_PUNCH, 1.0f, 0.01f)
-                    haptics.bombPulse()
-                    hitStopTimer = 0.06f
-                    addShake(0.60f)
-                    spawnRing(st.x, st.y, 0xFFDD44FF.toInt(), 0.65f, 24f, 340f)
-                    spawnRing(st.x, st.y, 0xFFFFB452.toInt(), 0.50f, 16f, 240f)
-                    spawnBurst(st.x, st.y, 0xFFFF44FF.toInt(), 32, 420f)
-                    announcePowerUp("BANCO DE ARMAS: ${player.activeWeapon.activeName}", "MEJORA NIVEL MÁXIMO", 0xFFDD44FF.toInt())
-                }
-            }
-
-            InteractableKind.PERK_MACHINE -> {
-                val perk = st.perkType ?: return
-                if ((!st.requiresPower || map.powerOn) && !player.hasPerk(perk) && player.essence >= perk.cost) {
-                    player.essence -= perk.cost
-                    player.grantPerk(perk)
-                    audio.play(SfxType.BUY_SUCCESS, 0.95f, 0.02f, 1.06f)
-                    haptics.dashPulse()
-                    spawnRing(player.pos.x, player.pos.y, perk.color, 0.55f, 20f, 220f)
-                    spawnBurst(player.pos.x, player.pos.y, perk.color, 24, 310f)
-                    announcePowerUp("VENTAJA: ${perk.title}", perk.description, perk.color)
-                }
-            }
-
-            InteractableKind.WALL_WEAPON -> {
-                val w = st.weaponId ?: return
-                if (player.essence >= st.cost) {
-                    player.essence -= st.cost
-                    player.equipWeapon(w, packAPunched = false)
-                    audio.play(SfxType.BUY_SUCCESS, 0.85f, 0.02f)
-                    haptics.lightTap()
-                    spawnRing(st.x, st.y, w.color, 0.4f, 16f, 150f)
-                    spawnFloatText(player.pos.x, player.pos.y - 36f, "EQUIPADO: ${w.displayName}", w.color, 1.1f, 1.15f)
-                }
+            InteractableKind.PACK_A_PUNCH, InteractableKind.PERK_MACHINE, InteractableKind.WALL_WEAPON,
+            InteractableKind.SUPPLY, InteractableKind.WORKBENCH -> {
+                shop = st
+                offers = Catalog.offers(player,st,training.step > 0)
+                menuFocusIndex = 0
+                resetControls()
+                state = GameState.SHOP
             }
 
             InteractableKind.LASER_TRAP -> {
@@ -890,16 +921,11 @@ class GameEngine(context: Context) {
         if (player.hurtFlash > 0f) player.hurtFlash = (player.hurtFlash - dt * 3f).coerceAtLeast(0f)
         if (player.muzzleFlashTimer > 0f) player.muzzleFlashTimer = (player.muzzleFlashTimer - dt).coerceAtLeast(0f)
         if (player.rapidFireTimer > 0f) player.rapidFireTimer = (player.rapidFireTimer - dt).coerceAtLeast(0f)
-        if (player.tripleShotTimer > 0f) player.tripleShotTimer = (player.tripleShotTimer - dt).coerceAtLeast(0f)
         if (player.overdriveTimer > 0f) player.overdriveTimer = (player.overdriveTimer - dt).coerceAtLeast(0f)
         if (player.instaKillTimer > 0f) player.instaKillTimer = (player.instaKillTimer - dt).coerceAtLeast(0f)
         if (player.doublePointsTimer > 0f) player.doublePointsTimer = (player.doublePointsTimer - dt).coerceAtLeast(0f)
 
-        player.regenerateArmor(dt)
-
-        if (input.interactRequested) {
-            executeNearbyAction()
-        }
+        player.recover(dt)
 
         // Weapon swap
         if (input.swapWeaponRequested && player.swapWeapon()) {
@@ -922,14 +948,6 @@ class GameEngine(context: Context) {
             haptics.dashPulse()
             spawnRing(player.pos.x, player.pos.y, player.activeWeapon.activeColor, 0.28f, 20f, 125f)
 
-            if (player.dashShockwaveLevel > 0) {
-                triggerDashShockwave()
-            }
-        }
-
-        // EMP Smart Bomb activation
-        if (input.bombRequested && player.bombs > 0) {
-            triggerSmartBomb()
         }
 
         // Movement physics + smooth wall collision sliding
@@ -960,10 +978,34 @@ class GameEngine(context: Context) {
         }
 
 
-        // Firing equipped weapon
-        if (input.isFiring && player.fireCooldown.isReady) {
-            firePlayerWeapon()
-            player.fireCooldown.forceStart(player.effectiveFireInterval())
+        val gun = player.activeWeapon
+        if (gun.tickReload(dt,input.reloadRequested,player.hasPerk(PerkType.SPEED_FLUX))) {
+            training.reloaded = true
+            audio.play(SfxType.PICKUP,0.4f)
+        }
+        if (input.bombRequested && (training.step == 0 || training.step == 5 || training.waveStarted)) throwGrenade()
+        if (input.isFiring && !input.aiming && !input.bombRequested && player.fireCooldown.isReady &&
+            (training.step == 0 || training.step == 2 || training.waveStarted)) {
+            if (player.needsKnife) {
+                val x = player.pos.x + cos(player.aimAngle)*56f
+                val y = player.pos.y + sin(player.aimAngle)*56f
+                spawnRing(x,y,0xffffdd99.toInt(),0.18f,8f,58f)
+                var struck = false
+                enemies.forEachActive { i,e ->
+                    if (!struck && hypot(e.pos.x-x,e.pos.y-y) < 58f+e.radius &&
+                        map.segmentHitsWallAxis(player.pos.x,player.pos.y,e.pos.x,e.pos.y) == 0) {
+                        struck = true
+                        damageEnemy(i,e,85f,x,y,false,true)
+                    }
+                }
+                player.fireCooldown.forceStart(0.52f)
+            } else if (gun.magazine > 0 && (gun.reload == 0f || gun.id == WeaponId.FRACTAL_SHOTGUN)) {
+                gun.reload = 0f
+                gun.magazine--
+                firePlayerWeapon()
+                gun.heat = (gun.heat + 0.15f).coerceAtMost(1f)
+                player.fireCooldown.forceStart(player.effectiveFireInterval())
+            }
         }
     }
 
@@ -971,7 +1013,7 @@ class GameEngine(context: Context) {
         val slot = player.activeWeapon
         val w = slot.id
         val count = player.effectiveProjectileCount()
-        val spreadStep = w.spreadRad
+        val spreadStep = w.spreadRad * if (Mod.GRIP in slot.mods) 0.65f else 1f
         val startAngle = player.aimAngle - spreadStep * (count - 1) * 0.5f
         val speed = w.projectileSpeed * (if (slot.packAPunched) 1.12f else 1f)
         val dmg = player.effectiveDamage()
@@ -983,21 +1025,24 @@ class GameEngine(context: Context) {
 
         for (i in 0 until count) {
             val b = playerBullets.obtain() ?: break
-            val jitter = if (w == WeaponId.VORTEX_SMG) (rng.nextFloat() - 0.5f) * 0.07f else 0f
+            val jitter = (rng.nextFloat() - 0.5f) * spreadStep * if (w == WeaponId.VORTEX_SMG) 0.5f + slot.heat * 1.8f else 0.3f
             val ang = startAngle + i * spreadStep + jitter
             val muzzleX = player.pos.x + cos(ang) * (player.radius + 10f)
             val muzzleY = player.pos.y + sin(ang) * (player.radius + 10f)
             b.init(
                 x = muzzleX, y = muzzleY,
                 vx = cos(ang) * speed, vy = sin(ang) * speed,
-                radius = bulletR, damage = dmg, life = 1.6f,
+                radius = bulletR, damage = if (i == count-1 && Mod.DOUBLE in slot.mods) dmg*0.4f else dmg, life = 1.6f,
                 color = color, isEnemy = false,
-                pierce = pierce, ricochet = player.ricochetCount,
+                pierce = pierce, ricochet = if (Mod.BOUNCE in slot.mods) 1 else 0,
                 explosionRadius = expRadius,
                 chainTargets = chains,
                 isWonder = w.isWonderWeapon,
                 isPackAPunched = slot.packAPunched
             )
+            b.incendiary = Mod.FIRE in slot.mods
+            b.shotgun = w == WeaponId.FRACTAL_SHOTGUN
+            b.dangerous = w == WeaponId.PLASMA_LAUNCHER
         }
 
         player.muzzleFlashTimer = 0.055f
@@ -1008,46 +1053,50 @@ class GameEngine(context: Context) {
             addShake(if (w == WeaponId.HYPERION_RAILGUN) 0.14f else 0.09f)
     }
 
-    private fun triggerDashShockwave() {
-        val shockRadius = 155f + player.dashShockwaveLevel * 45f
-        val shockDmg = 34f + player.dashShockwaveLevel * 20f
-        spawnRing(player.pos.x, player.pos.y, 0xFF33EEFF.toInt(), 0.35f, 24f, shockRadius)
-        enemies.forEachActive { idx, e ->
-            if (Vec2.distSq(player.pos.x, player.pos.y, e.pos.x, e.pos.y) <= (shockRadius + e.radius) * (shockRadius + e.radius)) {
-                damageEnemy(idx, e, shockDmg, player.pos.x, player.pos.y)
-            }
+    class Grenade(val x: Float,val y: Float,val originX: Float,val originY: Float,val radius: Float,var fuse: Float = 1.2f)
+    val grenades = mutableListOf<Grenade>()
+    fun grenadeTarget(): Grenade {
+        val angle = input.throwAngle ?: player.aimAngle
+        val p = player.pos
+        var distance = 360f
+        while (distance > 0f) {
+            val x = p.x + cos(angle)*distance
+            val y = p.y + sin(angle)*distance
+            if (x in 0f..map.width && y in 0f..map.height && map.segmentHitsWallAxis(p.x,p.y,x,y) == 0) break
+            distance -= 12f
         }
+        return Grenade(p.x+cos(angle)*distance,p.y+sin(angle)*distance,p.x,p.y,205f*player.bombRadiusScale)
     }
 
-    private fun triggerSmartBomb() {
+    private fun throwGrenade() {
+        if (player.bombs == 0) {
+            spawnFloatText(player.pos.x,player.pos.y-42f,"SIN GRANADAS",0xffff8855.toInt())
+            return
+        }
         player.bombs--
-        val radius = 600f * player.bombRadiusScale
-        bombFlash = 0.85f
-        slowMoTimer = 0.25f
-        addShake(0.95f)
-        audio.play(SfxType.BOMB, 1.0f, 0.02f)
-        haptics.bombPulse()
+        grenades.add(grenadeTarget())
+    }
 
-        spawnRing(player.pos.x, player.pos.y, 0xFFFFFFFF.toInt(), 0.55f, 28f, radius)
-        spawnRing(player.pos.x, player.pos.y, 0xFFFF5533.toInt(), 0.65f, 18f, radius * 0.85f)
-
-        enemyBullets.forEachActive { idx, b ->
-            if (Vec2.distSq(player.pos.x, player.pos.y, b.pos.x, b.pos.y) <= radius * radius) {
-                spawnBurst(b.pos.x, b.pos.y, b.color, 3, 140f)
-                enemyBullets.releaseAt(idx)
+    private fun updateGrenades(dt: Float) {
+        for (i in grenades.indices.reversed()) {
+            val g = grenades[i]
+            g.fuse -= dt
+            if (g.fuse > 0f) continue
+            grenades.removeAt(i)
+            spawnRing(g.x,g.y,0xffffb452.toInt(),0.4f,20f,g.radius)
+            spawnBurst(g.x,g.y,0xffff8844.toInt(),36,430f)
+            audio.play(SfxType.BOMB,1f)
+            addShake(0.65f)
+            haptics.bombPulse()
+            var hits = 0
+            enemies.forEachActive { idx,e ->
+                val d = hypot(g.x-e.pos.x,g.y-e.pos.y)
+                if (d < g.radius && map.segmentHitsWallAxis(g.x,g.y,e.pos.x,e.pos.y,0f)==0) {
+                    hits++
+                    if (training.step != 5) damageEnemy(idx,e,320f-200f*d/g.radius,g.x,g.y,false)
+                }
             }
-        }
-        mines.forEachActive { idx, m ->
-            if (Vec2.distSq(player.pos.x, player.pos.y, m.pos.x, m.pos.y) <= radius * radius) {
-                spawnBurst(m.pos.x, m.pos.y, 0xFFFFCC00.toInt(), 6, 180f)
-                mines.releaseAt(idx)
-            }
-        }
-        enemies.forEachActive { idx, e ->
-            if (Vec2.distSq(player.pos.x, player.pos.y, e.pos.x, e.pos.y) <= (radius + e.radius) * (radius + e.radius)) {
-                val dmg = if (e.type == EnemyType.BOSS) 320f else 9999f
-                damageEnemy(idx, e, dmg, player.pos.x, player.pos.y, awardHitEssence = false)
-            }
+            if (training.step == 5 && hits >= 2) training.grenadeHit = true
         }
     }
 
@@ -1068,7 +1117,6 @@ class GameEngine(context: Context) {
             damageEnemy(idx, e, dmg, e.pos.x, e.pos.y, awardHitEssence = false)
         }
         val bonus = if (player.doublePointsTimer > 0f) 800 else 400
-        player.essence += bonus
         score += bonus
         announcePowerUp("¡KABOOM!", "ANIQUILACIÓN TOTAL +$bonus PTS", 0xFFFF7722.toInt())
     }
@@ -1156,6 +1204,19 @@ class GameEngine(context: Context) {
         activeBoss = null
         flow.update(map, player.pos)
         enemies.forEachActive { idx, e ->
+            if (e.burn > 0f) {
+                val damage = minOf(dt,e.burn)*12f
+                e.burn -= dt
+                e.hp -= damage
+                if (e.hp <= 0f) {
+                    killEnemy(idx,e)
+                    return@forEachActive
+                }
+            }
+            if (e.stun > 0f) {
+                e.stun -= dt
+                return@forEachActive
+            }
             e.age += dt
             if (e.hitFlash > 0f) e.hitFlash = (e.hitFlash - dt * 5f).coerceAtLeast(0f)
             if (e.type == EnemyType.BOSS) activeBoss = e
@@ -1524,6 +1585,7 @@ class GameEngine(context: Context) {
                 if (b.pos.x < b.radius || b.pos.x > map.width - b.radius) {
                     if (b.ricochetLeft > 0) {
                         b.ricochetLeft--
+                        b.damage *= 0.5f
                         b.vel.x = -b.vel.x
                         b.pos.x = b.pos.x.coerceIn(b.radius, map.width - b.radius)
                         spawnBurst(b.pos.x, b.pos.y, b.color, 4, 160f)
@@ -1535,6 +1597,7 @@ class GameEngine(context: Context) {
                 if (!destroyed && (b.pos.y < b.radius || b.pos.y > map.height - b.radius)) {
                     if (b.ricochetLeft > 0) {
                         b.ricochetLeft--
+                        b.damage *= 0.5f
                         b.vel.y = -b.vel.y
                         b.pos.y = b.pos.y.coerceIn(b.radius, map.height - b.radius)
                         spawnBurst(b.pos.x, b.pos.y, b.color, 4, 160f)
@@ -1550,6 +1613,7 @@ class GameEngine(context: Context) {
                 if (wallAxis != 0) {
                     if (b.ricochetLeft > 0) {
                         b.ricochetLeft--
+                        b.damage *= 0.5f
                         if (wallAxis == 1) b.vel.x = -b.vel.x else b.vel.y = -b.vel.y
                         b.pos.set(b.prevPos)
                         spawnBurst(b.pos.x, b.pos.y, b.color, 5, 175f)
@@ -1561,6 +1625,7 @@ class GameEngine(context: Context) {
                 }
             }
 
+            if (b.shotgun) b.distance += 1120f * dt
             // Enemy hit checks
             if (!destroyed) {
                 enemies.forEachActive hit@{ eIdx, e ->
@@ -1570,13 +1635,17 @@ class GameEngine(context: Context) {
                             b.prevPos.x, b.prevPos.y, b.pos.x, b.pos.y
                         )
                     ) {
+                        if (!b.register(e.serial)) return@hit
                         val hitAngle = atan2(b.pos.y - e.pos.y, b.pos.x - e.pos.x)
                         if (e.type == EnemyType.ORBITER && !b.isWonder && Collisions.isAngleWithinArc(hitAngle, e.shieldAngle, 0.95f)) {
                             spawnBurst(b.pos.x, b.pos.y, 0xFF88DDFF.toInt(), 5, 190f)
                             audio.play(SfxType.HIT, 0.35f, 0.15f)
                             destroyed = true
                         } else {
-                            val finalDmg = if (player.instaKillTimer > 0f && e.type != EnemyType.BOSS) 9999f else b.damage
+                            val finalDmg = if (player.instaKillTimer > 0f && e.type != EnemyType.BOSS) 9999f else
+                                b.damage * (1f - (b.distance - 210f).coerceIn(0f,520f)/700f)
+                            if (b.incendiary) e.burn = 2f
+                            if (b.chainTargets > 0 && e.type != EnemyType.BOSS) e.stun = 0.38f
                             damageEnemy(eIdx, e, finalDmg, b.pos.x, b.pos.y, awardHitEssence = true)
 
                             if (b.explosionRadius > 0f) {
@@ -1628,6 +1697,8 @@ class GameEngine(context: Context) {
 
     private fun triggerProjectileExplosion(b: Projectile, skipEnemyIdx: Int = -1) {
         val r = b.explosionRadius
+        if (b.dangerous && hypot(player.pos.x-b.pos.x,player.pos.y-b.pos.y) < r)
+            damagePlayer(DamageSource.BLAST,b.pos.x,b.pos.y)
         spawnRing(b.pos.x, b.pos.y, b.color, 0.32f, 12f, r)
         spawnBurst(b.pos.x, b.pos.y, b.color, 14, 300f)
         audio.play(SfxType.EXPLODE_SMALL, 0.55f, 0.12f)
@@ -1669,6 +1740,7 @@ class GameEngine(context: Context) {
             }
 
             val target = bestEnemy ?: break
+            if (target.type != EnemyType.BOSS) target.stun = 0.38f
             if (bestIdx in chainVisited.indices) chainVisited[bestIdx] = true
             spawnLightning(curX, curY, target.pos.x, target.pos.y, color, 0.24f, 4.8f)
             spawnRing(target.pos.x, target.pos.y, color, 0.22f, 8f, 44f)
@@ -1686,15 +1758,15 @@ class GameEngine(context: Context) {
         dmg: Float,
         hitX: Float,
         hitY: Float,
-        awardHitEssence: Boolean = true
+        awardHitEssence: Boolean = true, knife: Boolean = false
     ) {
         e.hp -= dmg
         e.hitFlash = 1f
         spawnBurst(hitX, hitY, if (settings.blood) 0xff8e3023.toInt() else 0xff96866b.toInt(), 4, 185f)
 
-        // CoD Zombies dopamine: +10 Essence per hit!
         if (awardHitEssence) {
-            val hitPts = if (player.doublePointsTimer > 0f) 20 else 10
+            val hitPts = minOf(15-e.paid,if (player.doublePointsTimer > 0f) 10 else 5)
+            e.paid += hitPts
             player.essence += hitPts
             score += hitPts
             hitMarkerTimer = 0.13f
@@ -1704,29 +1776,28 @@ class GameEngine(context: Context) {
         }
 
         if (e.hp <= 0f) {
-            killEnemy(idx, e)
+            killEnemy(idx, e, knife)
         } else {
             audio.play(SfxType.HIT, 0.34f, 0.10f)
         }
     }
 
-    private fun killEnemy(idx: Int, e: Enemy) {
+    private fun killEnemy(idx: Int, e: Enemy, knife: Boolean = false) {
         aftermath.down(e, runElapsedSec)
         val dpMult = if (player.doublePointsTimer > 0f) 2 else 1
         val pts = combo.registerKill(e.scoreValue) * dpMult
-        val essenceGain = when (e.type) {
-            EnemyType.BOSS -> 600
-            EnemyType.BRUTE -> 220
+        val essenceGain = (if (knife) 90 else when (e.type) {
+            EnemyType.BOSS -> 750
+            EnemyType.BRUTE -> 160
             EnemyType.ORBITER, EnemyType.BOMBER, EnemyType.PHANTOM -> 110
-            EnemyType.SPLITTER, EnemyType.CHARGER -> 90
-            EnemyType.MINI_CHASER -> 40
-            else -> 70
-        } * dpMult * (if (e.elite) 2 else 1)
+            EnemyType.SPLITTER, EnemyType.CHARGER -> 75
+            else -> if (e.elite) 90 else 45
+        }) * dpMult
 
         score += pts
         player.essence += essenceGain
         killsThisRun++
-        if (score > careerStats.highScore) isNewHighScore = true
+        if (training.step == 0 && score > careerStats.highScore) isNewHighScore = true
 
         // Combo milestone dopamine celebrations
         if (combo.multiplier >= lastComboMilestone + 4 || (combo.multiplier == 4 && lastComboMilestone < 4)) {
@@ -1783,22 +1854,24 @@ class GameEngine(context: Context) {
             }
         }
 
-        // Loot & Zombies Power-Up Drops
-        if (!isBoss) {
+        if (!isBoss && training.step == 0) {
             val roll = rng.nextFloat()
-            val bruteBoost = if (e.type == EnemyType.BRUTE) 0.30f else 0f
             when {
-                roll < 0.018f + bruteBoost * 0.25f -> spawnPickup(e.pos.x, e.pos.y, PickupType.INSTA_KILL)
-                roll < 0.036f + bruteBoost * 0.50f -> spawnPickup(e.pos.x, e.pos.y, PickupType.DOUBLE_POINTS)
-                roll < 0.048f + bruteBoost * 0.65f -> spawnPickup(e.pos.x, e.pos.y, PickupType.NUKE)
-                roll < 0.062f + bruteBoost * 0.85f -> spawnPickup(e.pos.x, e.pos.y, PickupType.MAX_CHARGE)
-                roll < 0.36f -> spawnPickup(e.pos.x, e.pos.y, PickupType.SCORE_GEM, 50 * dpMult)
-                roll < 0.40f -> spawnPickup(e.pos.x, e.pos.y, PickupType.RAPID_FIRE)
-                roll < 0.43f -> spawnPickup(e.pos.x, e.pos.y, PickupType.TRIPLE_SHOT)
-                roll < 0.455f -> spawnPickup(e.pos.x, e.pos.y, PickupType.OVERDRIVE)
-                roll < 0.478f -> spawnPickup(e.pos.x, e.pos.y, PickupType.SHIELD_ORB)
-                roll < 0.495f -> spawnPickup(e.pos.x, e.pos.y, PickupType.BOMB_CHARGE)
-                roll < 0.506f -> spawnPickup(e.pos.x, e.pos.y, PickupType.REPAIR_KIT)
+                roll < 0.045f && dropWait <= 0f -> {
+                    dropWait = 30f
+                    val type = when (rng.nextInt(6)) {
+                        0 -> PickupType.INSTA_KILL
+                        1 -> PickupType.DOUBLE_POINTS
+                        2 -> PickupType.NUKE
+                        3 -> PickupType.MAX_CHARGE
+                        4 -> PickupType.RAPID_FIRE
+                        else -> PickupType.OVERDRIVE
+                    }
+                    spawnPickup(e.pos.x,e.pos.y,type)
+                }
+                roll in 0.045f..0.135f -> spawnPickup(e.pos.x,e.pos.y,PickupType.AMMO)
+                roll in 0.135f..0.16f -> spawnPickup(e.pos.x,e.pos.y,PickupType.SHIELD_ORB)
+                roll in 0.16f..0.18f -> spawnPickup(e.pos.x,e.pos.y,PickupType.BOMB_CHARGE)
             }
         }
 
@@ -1819,6 +1892,10 @@ class GameEngine(context: Context) {
         spawnBurst(player.pos.x, player.pos.y, 0xFFFF4466.toInt(), 22, 360f)
 
         spawnFloatText(player.pos.x, player.pos.y - 34f, "-$amount", 0xFFFFB452.toInt(), 0.9f, 1.1f)
+        if (training.step > 0) {
+            training.onHit()
+            player.health = maxOf(35,player.health)
+        }
         if (player.health <= 0) triggerGameOver()
     }
 
@@ -1870,20 +1947,18 @@ class GameEngine(context: Context) {
         haptics.lightTap()
         spawnRing(p.pos.x, p.pos.y, p.type.color, 0.30f, 10f, if (p.type.isZombiesDrop) 120f else 54f)
         when (p.type) {
-            PickupType.SCORE_GEM -> {
+            PickupType.AMMO -> {
                 audio.play(SfxType.PICKUP, 0.55f, 0.10f)
-                score += p.value
-                player.essence += p.value
+                val w = player.activeWeapon
+                val amount = w.capacity * if (player.hasPerk(PerkType.SCAVENGER)) 2 else 1
+                val added = minOf(w.maxReserve-w.reserve,amount)
+                w.reserve += added
+                spawnFloatText(p.pos.x,p.pos.y,"+$added MUNICIÓN",p.type.color)
             }
             PickupType.RAPID_FIRE -> {
                 audio.play(SfxType.PICKUP, 0.7f, 0.06f)
                 player.rapidFireTimer = 7.5f
                 spawnFloatText(p.pos.x, p.pos.y, "CADENCIA TURBO!", p.type.color)
-            }
-            PickupType.TRIPLE_SHOT -> {
-                audio.play(SfxType.PICKUP, 0.7f, 0.06f)
-                player.tripleShotTimer = 8.0f
-                spawnFloatText(p.pos.x, p.pos.y, "DISPARO TRIPLE!", p.type.color)
             }
             PickupType.OVERDRIVE -> {
                 audio.play(SfxType.UPGRADE, 0.8f, 0.04f)
@@ -2009,7 +2084,7 @@ class GameEngine(context: Context) {
         ft.init(x, y, text, color, life, scale)
     }
 
-    fun render(canvas: Canvas) {
+    @Synchronized fun render(canvas: Canvas) {
         renderer.render(canvas, this)
     }
 }

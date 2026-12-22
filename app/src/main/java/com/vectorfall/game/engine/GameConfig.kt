@@ -28,7 +28,7 @@ object GameConfig {
     const val PLAYER_DASH_SPEED_MULT = 3.2f
     const val PLAYER_DASH_COOLDOWN = 1.95f
     const val PLAYER_DASH_INVULN_EXTRA = 0.14f
-    const val PLAYER_HURT_INVULN = 0.85f
+    const val PLAYER_HURT_INVULN = 0.60f
     const val PLAYER_BASE_HEALTH = 100
     const val PLAYER_BASE_ARMOR = 50
     const val PLAYER_BASE_BOMBS = 2

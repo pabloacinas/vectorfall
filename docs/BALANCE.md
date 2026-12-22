@@ -1,15 +1,15 @@
-# Balance inicial
+# Balance de Supervivencia 2.0
 
-El blindaje absorbe el daño antes de la salud y conserva fracciones de placa. Se empieza con 100 HP y 50 de blindaje. Fortaleza cura y eleva el máximo a 150 HP, con una placa adicional. Cada golpe aceptado reinicia los diez segundos de recuperación de placa y concede 0,85 s de invulnerabilidad. La esquiva también protege. Tras un contacto, el atacante se detiene 0,65 s. Botiquín +35 HP, fin de ronda +15 HP.
+El jugador empieza con 100 HP y sin blindaje. Se pueden comprar o recoger dos placas de 25. El blindaje absorbe el daño antes de la salud. Tras seis segundos sin daño se recuperan 15 HP/s. Fortaleza añade 50 HP. Cada golpe concede 0,60 s de invulnerabilidad. La esquiva también protege. Tras un contacto, el atacante se detiene 0,65 s. El botiquín restaura 35 HP.
 
 | Fuente | Daño base |
 |---|---:|
 | Parásito | 10 |
 | Bala o derrame tóxico | 15 |
-| Mordisco | 20 |
-| Embestida del sabueso | 30 |
+| Mordisco | 34 |
+| Embestida del sabueso | 45 |
 | Mina o explosión del demolicionista | 35 |
-| Coloso | 40 |
+| Coloso | 60 |
 | Jefe o golpe de suelo | 45 |
 
 | Ronda | Presupuesto | Salud ordinaria | Daño recibido | Límite de activos y avisos |
@@ -28,6 +28,6 @@ WaveDirector aplica estos factores sobre las curvas base. El daño se redondea a
 - Desde R31 se alternan grupos de persecución, bloqueo y asalto. La curva base continúa después de R31.
 - Los accesos requieren zona abierta, espacio físico y 300 unidades de distancia. Se anuncian durante 0,75 s o 1,45 s para jefes. Si el operador se acerca, el aviso se reinicia.
 - Sabuesos en R4 y cada cinco rondas posteriores. El Verdugo, El Portador y El Coronel rotan desde R5. Por debajo de media salud aceleran y aumentan proyectiles. Desde R20 todos pueden desplegar minas.
-- Tras agotar las diez mejoras se ofrecen botiquín, suministros o 500 puntos. El límite se aplica también al adquirir directamente una mejora.
+- La tregua de 12 segundos da puntos una vez. Las mejoras se compran en el mapa. Consulta [armas, ventajas y precios](SUPERVIVENCIA_2.md).
 
 Para ajustar dificultad, registrar manualmente duración de ronda, arma, mejoras, placas y causa de muerte en R5, R10, R15, R20 y R30. Separar las pruebas con mando de las táctiles.

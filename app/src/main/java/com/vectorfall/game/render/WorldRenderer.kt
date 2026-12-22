@@ -91,11 +91,17 @@ class WorldRenderer(private val atlas: SpriteAtlas) {
             when (st.kind) {
                 InteractableKind.POWER_SWITCH -> atlas.prop(c, 0, 2, st.x - 42, st.y - 42, 84f, 84f)
                 InteractableKind.MYSTERY_BOX -> atlas.prop(c, 0, 0, st.x - 42, st.y - 42, 84f, 84f)
+                InteractableKind.SUPPLY -> atlas.prop(c,1,0,st.x-45,st.y-45,90f,90f)
+                InteractableKind.WORKBENCH -> atlas.prop(c,2,2,st.x-45,st.y-45,90f,90f)
                 else -> atlas.draw(c, 15, st.kind.ordinal, st.x, st.y, 88f)
             }
             val text = when {
                 st.kind == InteractableKind.POWER_SWITCH && map.powerOn -> "EN LÍNEA"
-                st.perkType?.let { game.player.hasPerk(it) } == true -> "EQUIPADO"
+                st.kind == InteractableKind.SUPPLY -> "MUNICIÓN • PLACAS"
+                st.kind == InteractableKind.WORKBENCH -> "MODIFICAR ARMA"
+                st.perkType != null && ready -> "VER VENTAJAS"
+                st.kind == InteractableKind.PACK_A_PUNCH && ready -> "VER POTENCIA"
+                st.kind == InteractableKind.WALL_WEAPON -> "ARMA • MUNICIÓN"
                 st.boxPhase == BoxPhase.ROLLING -> st.boxDisplayWeapon.displayName
                 st.boxPhase == BoxPhase.READY -> st.boxResultWeapon.displayName
                 st.cooldownTimer > 0f -> "${ceil(st.cooldownTimer).toInt()} s"

@@ -10,7 +10,7 @@ enum class EnemyType(
     val scoreValue: Int,
     val cost: Int
 ) {
-    CHASER("Infectado", 34f, 235f, 19f, 100, 1),
+    CHASER("Infectado", 41f, 235f, 19f, 100, 1),
     WANDERER("Contaminado", 42f, 195f, 22f, 120, 1),
     SPLITTER("Incubador", 56f, 175f, 25f, 180, 2),
     CHARGER("Sabueso infectado", 58f, 190f, 22f, 210, 2),
@@ -27,6 +27,11 @@ enum class EnemyType(
  * armored Brutes, teleporting Phantoms, and multi-variant Bosses.
  */
 class Enemy {
+    companion object { private var sequence = 0 }
+    var serial = 0
+    var paid = 0
+    var stun = 0f
+    var burn = 0f
     var type: EnemyType = EnemyType.CHASER
     val pos = Vec2()
     val vel = Vec2()
@@ -75,6 +80,10 @@ class Enemy {
         vel.set(0f, 0f)
         angle = 0f
         radius = type.radius
+        serial = ++sequence
+        paid = 0
+        stun = 0f
+        burn = 0f
         maxHp = type.baseHp * hpScale
         hp = maxHp
         speed = type.baseSpeed * speedScale

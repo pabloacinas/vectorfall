@@ -49,6 +49,7 @@ class ComboSystem(
     }
 
     fun reset() {
+        bonusDecaySeconds = 0f
         streak = 0
         bestStreak = 0
         multiplier = 1
