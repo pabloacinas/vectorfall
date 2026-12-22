@@ -49,6 +49,18 @@ Abre el enlace con tu sesión de GitHub iniciada. Descarga `VECTORFALL.apk` dire
 
 ---
 
+## Sectores y rutas
+
+En **Pausa → Guía** toca una estación en el plano o recorre los puestos con la cruceta. El círculo ámbar señala tu selección. El punto blanco indica dónde estás.
+
+| Mapa | Recorrido | Interacción propia |
+|---|---|---|
+| [Búnker 17](docs/screens/plano-bunker.png) | Hangar, patio de blindados y muelles. Diez puertas entre seis sectores. | Abre los alijos una vez por partida para recuperar una placa y hasta dos cargadores de reserva. |
+| [Complejo Hélix](docs/screens/plano-helix.png) | Un anillo exterior y dos puentes permiten rodear el núcleo. | La purga cuesta 450 puntos y congela a los enemigos cercanos durante cuatro segundos. Los jefes se recuperan antes. |
+| [Osario](docs/screens/plano-osario.png) | Los pasos entre criptas conectan el santuario, el panteón y el campanario. | Activa un brasero por 600 puntos para quemar a la horda cercana. |
+
+Las purgas y los braseros necesitan 30 segundos para recargarse. Su efecto se detiene ante las paredes.
+
 ## Cómo sobrevivir
 
 - Al pulsar Jugar por primera vez puedes entrenar en Búnker 17. Repite desde Cómo jugar o sal desde la pausa. El entrenamiento tiene su propio inventario y no guarda récords.
@@ -59,7 +71,7 @@ Abre el enlace con tu sesión de GitHub iniciada. Descarga `VECTORFALL.apk` dire
 - Entre rondas tienes 12 segundos para moverte y comprar. El catálogo detiene el reloj. En pausa, abre Guía para consultar las estaciones y los accesos.
 - Los sabuesos llegan en las rondas 4, 9, 14 y sucesivas. Cada cinco rondas aparece un jefe.
 
-[Práctica de granadas](docs/screens/granada.png) · [Mesa de accesorios](docs/screens/accesorios.png) · [Reglas de Supervivencia 2.0](docs/SUPERVIVENCIA_2.md)
+[Ventajas](docs/screens/ventajas.png) · [Práctica de granadas](docs/screens/granada.png) · [Mesa de accesorios](docs/screens/accesorios.png) · [Reglas de Supervivencia 2.0](docs/SUPERVIVENCIA_2.md)
 
 ## Desarrollo
 

@@ -62,7 +62,8 @@ class CharacterRenderer(private val atlas: SpriteAtlas) {
         atlas.draw(c, 1, frame, lean - kick, 0f, 91f, if (p.hurtFlash > 0.65f) 175 else 255)
         val weapon = p.activeWeapon.id.ordinal
         val width = 128f * 24f / gunLengths[weapon]
-        atlas.draw(c, 14, weapon, 8f + width * 0.44f - kick, 1f, width)
+        if (p.needsKnife) atlas.weapon(c,7,23f,0f,46f)
+        else atlas.draw(c,14,weapon,8f+width*0.44f-kick,1f,width)
         if (kick > 0f) {
             brush.color = 0x55ffbb40
             c.drawCircle(34f, 0f, kick * 8f, brush)
@@ -91,6 +92,10 @@ class CharacterRenderer(private val atlas: SpriteAtlas) {
         val alpha = if (e.hitFlash > 0.5f) 155 else (255 * e.phaseBlinkAlpha).toInt()
         val frame = ((e.age * 12f).toInt() + e.hashCode()) and 7
         atlas.draw(c, row, frame, if (e.recovery > 0.5f) 4f else 0f, 0f, r * 3.8f, alpha)
+        if (e.stun > 0f || e.burn > 0f) {
+            brush.color = if (e.stun > 0f) 0x997de7ff.toInt() else 0x98ff6323.toInt()
+            c.drawCircle(0f,0f,r*1.1f,brush)
+        }
         if (row == 2 && e.hashCode() and 1 == 0) {
             brush.color = 0xcc535d51.toInt()
             c.drawRoundRect(-r * 0.6f, -r * 0.62f, -r * 0.15f, r * 0.62f, 3f, 3f, brush)

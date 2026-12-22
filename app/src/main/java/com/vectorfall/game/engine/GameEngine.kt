@@ -613,7 +613,8 @@ class GameEngine(context: Context) {
             GameState.PAUSED -> {
                 if (guide) {
                     if (input.uiBack || tap && renderer.secondary.contains(tx,ty)) guide = false
-                    else if (input.uiNavDir != 0 || input.uiConfirm || tap)
+                    else if (tap && renderer.guideMap.contains(tx,ty)) guidePage = renderer.guideSelection(this,tx,ty)
+                    else if (input.uiNavDir != 0 || input.uiConfirm || tap && renderer.primary.contains(tx,ty))
                         guidePage = (guidePage + (if (input.uiNavDir < 0) -1 else 1) + map.interactables.size) % map.interactables.size
                     return
                 }
@@ -830,6 +831,37 @@ class GameEngine(context: Context) {
 
     private fun executeStationInteraction(st: MapInteractable) {
         when (st.kind) {
+            InteractableKind.SALVAGE -> {
+                val gun = player.activeWeapon
+                if (gun.reserve == gun.maxReserve && player.armor == player.maxArmor) {
+                    spawnFloatText(st.x,st.y,"EQUIPO COMPLETO",0xffffd074.toInt())
+                    return
+                }
+                st.used = true
+                player.restorePlate()
+                gun.reserve = minOf(gun.maxReserve,gun.reserve + gun.capacity*2)
+                audio.play(SfxType.PICKUP,0.9f)
+                spawnFloatText(st.x,st.y,"ALIJO RECUPERADO",0xffffd074.toInt())
+            }
+            InteractableKind.CRYO, InteractableKind.BRAZIER -> {
+                val cold = st.kind == InteractableKind.CRYO
+                val color = if (cold) 0xff70ecff.toInt() else 0xffff872f.toInt()
+                player.essence -= st.cost
+                st.cooldownTimer = 30f
+                spawnRing(st.x,st.y,color,0.65f,45f,475f)
+                spawnBurst(st.x,st.y,color,36,490f)
+                audio.play(if (cold) SfxType.TESLA_ZAP else SfxType.BOMB,0.85f)
+                enemies.forEachActive { i,e ->
+                    if (Vec2.distSq(st.x,st.y,e.pos.x,e.pos.y) <= 475f*475f &&
+                        map.segmentHitsWallAxis(st.x,st.y,e.pos.x,e.pos.y,0f)==0) {
+                        if (cold) e.stun = if (e.type == EnemyType.BOSS) 0.6f else 4f
+                        else {
+                            e.burn = 4f
+                            damageEnemy(i,e,160f,e.pos.x,e.pos.y,false)
+                        }
+                    }
+                }
+            }
             InteractableKind.POWER_SWITCH -> {
                 if (map.activatePower()) {
                     audio.powerOn = true

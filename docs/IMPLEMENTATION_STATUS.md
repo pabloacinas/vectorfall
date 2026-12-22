@@ -1,3 +1,14 @@
+# Sectores y estaciones
+
+Base `df44ea3` de main, con Supervivencia 2.0 integrada. Los mapas se definen en `maps/SectorLayout.kt`. Cada dígito representa un sector, cada punto indica una celda inaccesible y cada celda mide 320 unidades. Las puertas se colocan en los límites entre sectores.
+
+- Búnker 17 mide 5120 × 2880, Hélix 4480 × 3200 y Osario 4800 × 4160. Las pruebas comprueban que la superficie jugable de cada mapa descontando obstáculos supera en más de un 30 % el rectángulo original.
+- Se verifican la accesibilidad de entradas y puestos a medida que se abren las compuertas, las interacciones propias y los dos puestos de suministro por mapa.
+- El ensayo externo en Paparazzi recorrió los tres mapas en 16:9 y 20:9, comprobó la selección de puestos, las compras de ventajas y el uso repetido de alijos, purgas y braseros. También completó el tutorial y alcanzó R2. Se usaron posiciones programadas, audio de campo simulado y preferencias en memoria.
+- Pendiente en hardware físico. Revisar consumo de memoria, legibilidad de iconos en pantallas pequeñas y ritmo de aparición al abrir las zonas más distantes.
+
+---
+
 # Supervivencia 2.0
 
 Rama `codex/supervivencia-2` sobre `ec440d3`. Se conservan el paquete, los permisos, las preferencias de carrera y las claves de los mapas.

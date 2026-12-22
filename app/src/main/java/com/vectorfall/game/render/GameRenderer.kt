@@ -80,6 +80,7 @@ class GameRenderer(context: android.content.Context) {
     val primary = RectF()
     val secondary = RectF()
     val guideBtn = RectF()
+    val guideMap = RectF()
 
     val setMusicBarRect = RectF()
     val setMusicMuteRect = RectF()
@@ -363,15 +364,25 @@ class GameRenderer(context: android.content.Context) {
             if (!view.contains(p.pos.x, p.pos.y)) return@forEachActive
             val x = p.pos.x
             val y = p.pos.y + sin(p.age * 6f) * 3f
-            if (p.type == PickupType.AMMO) {
-                fillPaint.color = 0xffffbe60.toInt()
-                canvas.drawRoundRect(x - 7, y - 5, x + 7, y + 5, 2f, 2f, fillPaint)
-            } else {
-                atlas.draw(canvas, 15, 1, x, y, 42f)
+            val badge = when (p.type) {
+                PickupType.AMMO -> 8
+                PickupType.SHIELD_ORB -> 9
+                PickupType.BOMB_CHARGE -> 7
+                PickupType.REPAIR_KIT -> 6
+                PickupType.INSTA_KILL -> 10
+                PickupType.DOUBLE_POINTS -> 11
+                PickupType.NUKE -> 12
+                PickupType.MAX_CHARGE -> 13
+                PickupType.OVERDRIVE -> 14
+                PickupType.RAPID_FIRE -> 15
+            }
+            if (p.type == PickupType.REPAIR_KIT) atlas.detail(canvas,3,x,y,47f)
+            else atlas.badge(canvas,badge,x,y,if (p.type.isZombiesDrop) 52f else 35f)
+            if (p.type.isZombiesDrop) {
                 textPaint.textAlign = Paint.Align.CENTER
                 textPaint.textSize = 17f
                 textPaint.color = p.type.color
-                canvas.drawText(p.type.label, x, y - 23f, textPaint)
+                canvas.drawText(p.type.label,x,y-29f,textPaint)
             }
         }
     }
@@ -758,21 +769,18 @@ class GameRenderer(context: android.content.Context) {
         }
     }
 
-    private fun drawTacticalMinimap(canvas: Canvas, engine: GameEngine) {
-        val r = minimapRect
+    private fun drawTacticalMinimap(canvas: Canvas, engine: GameEngine, r: RectF = minimapRect) {
         val m = engine.map
+        r.bottom = r.top + r.width() * m.height / m.width
         val sx = r.width() / m.width
         val sy = r.height() / m.height
 
         fillPaint.color = Color.argb(175, 5, 9, 18)
         canvas.drawRoundRect(r, 10f, 10f, fillPaint)
 
-        // Locked zones shaded darker
         for (z in m.zones) {
-            if (!m.isZoneUnlocked(z.id)) {
-                fillPaint.color = Color.argb(115, 25, 16, 12)
-                canvas.drawRect(r.left + z.x * sx, r.top + z.y * sy, r.left + (z.x + z.w) * sx, r.top + (z.y + z.h) * sy, fillPaint)
-            }
+            fillPaint.color = if (m.isZoneUnlocked(z.id)) 0x874c6156.toInt() else 0x9353493c.toInt()
+            canvas.drawRect(r.left + z.x*sx,r.top + z.y*sy,r.left+(z.x+z.w)*sx,r.top+(z.y+z.h)*sy,fillPaint)
         }
 
         // Walls
@@ -780,6 +788,7 @@ class GameRenderer(context: android.content.Context) {
         fillPaint.alpha = 155
         for (i in 0 until m.walls.size) {
             val w = m.walls[i]
+            if (w.void) continue
             canvas.drawRect(
                 r.left + w.x * sx, r.top + w.y * sy,
                 r.left + (w.x + w.w) * sx, r.top + (w.y + w.h) * sy,
@@ -804,6 +813,20 @@ class GameRenderer(context: android.content.Context) {
         for (st in m.interactables) {
             val x = r.left + st.x*sx
             val y = r.top + st.y*sy
+            if (r === guideMap) {
+                val size = screenH*.00038f
+                canvas.save()
+                canvas.translate(x,y)
+                canvas.scale(size,size)
+                world.station(canvas,st,0f,0f)
+                canvas.restore()
+                if (st === m.interactables[engine.guidePage]) {
+                    strokePaint.color = 0xffffb452.toInt()
+                    strokePaint.strokeWidth = 3f
+                    canvas.drawCircle(x,y,screenH*.032f,strokePaint)
+                }
+                continue
+            }
             if (st.kind == InteractableKind.WORKBENCH || st.kind == InteractableKind.SUPPLY) {
                 strokePaint.color = if (st.kind == InteractableKind.SUPPLY) 0xff9affbf.toInt() else 0xffffb452.toInt()
                 strokePaint.strokeWidth = 3f
@@ -818,6 +841,9 @@ class GameRenderer(context: android.content.Context) {
             }
             val dotCol = when (st.kind) {
                 InteractableKind.PERK_MACHINE -> 0xff7ac9ff.toInt()
+                InteractableKind.SALVAGE -> if (!st.used) 0xffa4dc65.toInt() else continue
+                InteractableKind.CRYO -> 0xff67fff4.toInt()
+                InteractableKind.BRAZIER -> 0xffff7435.toInt()
                 InteractableKind.POWER_SWITCH -> if (m.powerOn) 0xFFB7CA5A.toInt() else 0xFFFFEE22.toInt()
                 InteractableKind.MYSTERY_BOX -> 0xFFFFB452.toInt()
                 InteractableKind.PACK_A_PUNCH -> 0xFFDD44FF.toInt()
@@ -840,7 +866,8 @@ class GameRenderer(context: android.content.Context) {
         // Player blip (bright cyan/white)
         fillPaint.color = 0xFFE7E2D3.toInt()
         fillPaint.alpha = 255
-        canvas.drawCircle(r.left + engine.player.pos.x * sx, r.top + engine.player.pos.y * sy, 4.2f, fillPaint)
+        canvas.drawCircle(r.left + engine.player.pos.x*sx,r.top + engine.player.pos.y*sy,
+            if (r === guideMap) 7f else 4.2f,fillPaint)
 
         // Frame border
         strokePaint.color = m.mapId.primaryColor
@@ -855,16 +882,7 @@ class GameRenderer(context: android.content.Context) {
         val cy = screenH - margin - badgeR
         for (perk in PerkType.entries) {
             if (!engine.player.hasPerk(perk)) continue
-            fillPaint.color = Color.argb(170, 12, 16, 28)
-            canvas.drawCircle(cx, cy, badgeR, fillPaint)
-            canvas.save()
-            canvas.translate(cx, cy)
-            drawTacticalPolygon(canvas, 6, badgeR, perk.color, 2.4f)
-            canvas.restore()
-            textPaint.textAlign = Paint.Align.CENTER
-            textPaint.textSize = 15f * s
-            textPaint.color = Color.WHITE
-            canvas.drawText(perk.shortCode, cx, cy + 5.5f * s, textPaint)
+            atlas.badge(canvas,perk.ordinal,cx,cy,badgeR*2.15f)
             cx += badgeR * 2.4f
         }
     }
@@ -883,7 +901,8 @@ class GameRenderer(context: android.content.Context) {
         textPaint.textAlign = Paint.Align.CENTER
         textPaint.textSize = 17f * s
         textPaint.color = col
-        atlas.draw(canvas, 14, slot.id.ordinal, r.left - 46f * s, r.centerY(), 82f * s)
+        atlas.weapon(canvas,if (engine.player.needsKnife) 7 else slot.id.ordinal,
+            r.left - 72f*s,r.centerY(),135f*s)
         val prefix = if (slot.packAPunched) "★ " else ""
         textPaint.textSize *= minOf(1f, (r.width() - 12) / textPaint.measureText("$prefix${slot.activeName}"))
         canvas.drawText("$prefix${slot.activeName}", r.centerX(), r.centerY() - 2f * s, textPaint)
@@ -1133,6 +1152,9 @@ class GameRenderer(context: android.content.Context) {
         drawDimBackdrop(c)
         val gold = 0xffffb452.toInt()
         val w = e.player.activeWeapon
+        if (e.shop.kind == InteractableKind.WALL_WEAPON) {
+            atlas.weapon(c,requireNotNull(e.shop.weaponId).ordinal,screenW/2,screenH*.31f,screenW*.24f)
+        }
         val title = if (e.shop.perkType != null) "VENTAJAS  " + e.player.perkCount() + "/4" else e.shop.label
         line(c,title + "    /    " + e.player.essence + " PTS",.115f,.052f,gold)
         line(c,w.activeName + "   •   " + w.mods.joinToString("   /   ") { it.title }.ifEmpty { "Sin accesorios" },.18f,.028f)
@@ -1142,6 +1164,12 @@ class GameRenderer(context: android.content.Context) {
             rows[i].offsetTo(screenW*left,screenH*top)
             val color = if (item.blocked != null || item.cost > e.player.essence) 0xffb49a86.toInt() else gold
             drawTacticalButton(c,rows[i],item.name + "   " + item.cost,color,i == e.menuFocusIndex)
+            val badge = when (e.shop.kind) {
+                InteractableKind.PERK_MACHINE -> requireNotNull(e.shop.perkType).ordinal + 4*i
+                InteractableKind.SUPPLY -> when (i) { 0 -> 8; 1 -> 9; else -> 7 }
+                else -> -1
+            }
+            if (badge >= 0) atlas.badge(c,badge,rows[i].left-screenH*.06f,rows[i].centerY(),screenH*.08f)
         }
         val item = e.offers[e.menuFocusIndex]
         line(c,item.detail,.68f,.033f)
@@ -1152,31 +1180,82 @@ class GameRenderer(context: android.content.Context) {
         drawTacticalButton(c,secondary,"VOLVER",Color.WHITE,false)
     }
 
+    fun guideSelection(engine: GameEngine, x: Float, y: Float): Int {
+        val map = engine.map
+        return map.interactables.indices.minBy { i ->
+            val st = map.interactables[i]
+            hypot(guideMap.left + st.x/map.width*guideMap.width()-x,
+                guideMap.top + st.y/map.height*guideMap.height()-y)
+        }
+    }
+
+    private fun drawFieldGuide(c: Canvas, e: GameEngine) {
+        val gold = 0xffffb452.toInt()
+        val m = e.map
+        val st = m.interactables[e.guidePage]
+        val door = m.doors.firstOrNull { it.unlocksZoneB == st.zoneId }
+        val zone = m.zones.first { it.id == st.zoneId }
+        val width = minOf(screenW*.53f,screenH*.58f*m.width/m.height)
+        val height = width*m.height/m.width
+        val cx = screenW*.32f
+        val cy = screenH*.45f
+        guideMap.set(cx-width/2,cy-height/2,cx+width/2,cy+height/2)
+        line(c,m.mapId.title+"   /   PLANO TÁCTICO",.1f,.048f,gold)
+        drawTacticalMinimap(c,e,guideMap)
+        c.save()
+        c.translate(screenW*.78f,screenH*.29f)
+        val scale = screenH*.00165f
+        c.scale(scale,scale)
+        world.station(c,st,0f,0f)
+        c.restore()
+        fun note(text: String, y: Float, color: Int = Color.WHITE) {
+            textPaint.color = color
+            textPaint.textAlign = Paint.Align.CENTER
+            textPaint.textSize = screenH*.033f
+            textPaint.textSize *= minOf(1f,screenW*.34f/textPaint.measureText(text))
+            c.drawText(text,screenW*.78f,screenH*y,textPaint)
+        }
+        note(st.label,.455f,gold)
+        note(zone.name,.51f)
+        val info = when {
+            !m.isZoneUnlocked(st.zoneId) && door != null -> "Abre " + door.label + " • " + door.cost + " PTS"
+            st.requiresPower && !m.powerOn -> "Activa el generador"
+            st.used -> if (st.kind == InteractableKind.SALVAGE) "Agotado" else "En línea"
+            st.cooldownTimer > 0 -> "Recargando"
+            st.perkType != null -> "También ofrece " + PerkType.entries[st.perkType.ordinal+4].title
+            st.kind == InteractableKind.BRAZIER -> "600 PTS • Incendia a los enemigos cercanos"
+            st.kind == InteractableKind.CRYO -> "450 PTS • Congela durante 4 s"
+            st.kind == InteractableKind.SALVAGE -> "Munición y placa • Un solo uso"
+            st.kind == InteractableKind.SUPPLY -> "Munición, placas y granadas"
+            st.kind == InteractableKind.WORKBENCH -> "Dos accesorios por arma"
+            st.cost > 0 -> "Desde " + st.cost + " PTS"
+            else -> "Sector abierto"
+        }
+        note(info,.59f,gold)
+        note(if (e.gamepad.connected) "Usa la cruceta para explorar" else "Toca una estación para verla",.72f)
+        drawTacticalButton(c,primary,"SIGUIENTE PUESTO",gold,true)
+        drawTacticalButton(c,secondary,"VOLVER",Color.WHITE,false)
+    }
+
     private fun drawHowToPlay(canvas: Canvas, engine: GameEngine) {
         drawDimBackdrop(canvas)
         val gold = 0xffffb452.toInt()
         val guide = engine.guide
         val intro = engine.state == GameState.TRAINING_PROMPT
+        if (guide) {
+            drawFieldGuide(canvas,engine)
+            return
+        }
         line(canvas,if (intro) "INSTRUCCIÓN   /   BÚNKER 17" else "GUÍA DE SUPERVIVENCIA",.15f,.054f,gold)
-        val lines = if (guide) {
-            val m = engine.map
-            val st = m.interactables[engine.guidePage]
-            val door = m.doors.firstOrNull { it.unlocksZoneB == st.zoneId }
-            listOf(st.label + "   /   " + m.zones.first { it.id == st.zoneId }.name,
-                if (!m.isZoneUnlocked(st.zoneId)) "Abre " + door?.label + " • " + door?.cost + " PTS"
-                else if (st.requiresPower && !m.powerOn) "Activa el generador" else "Sector abierto",
-                "Posición   " + (100*st.x/m.width).toInt() + "% desde la izquierda   /   " + (100*st.y/m.height).toInt() + "% desde arriba",
-                "Llave • accesorios     + • suministros     Azul • ventajas     Violeta • banco",
-                "Recarga con el contador o R3. Mantén GRANADA o L1 para apuntar y suelta.")
-        } else listOf(
+        val lines = listOf(
             "El stick izquierdo mueve al personaje. El derecho apunta y dispara.",
             "Toca la munición para recargar. Toca el arma para cambiar. En mando usa R3 e Y.",
             "Mantén GRANADA o L1, apunta y suelta. Esquiva con EVADIR o A.",
             "Acércate y toca el botón central o pulsa X. Compra accesorios en la llave inglesa.",
             "El entrenamiento usa puntos de práctica y no afecta a tus récords.")
         lines.forEachIndexed { i,v -> line(canvas,v,.285f+i*.099f,.032f) }
-        drawTacticalButton(canvas,primary,if (guide) "SIGUIENTE PUESTO" else "ENTRENAR",gold,guide || engine.menuFocusIndex == 0)
-        drawTacticalButton(canvas,secondary,if (intro) "IR A LA PARTIDA" else "VOLVER",Color.WHITE,!guide && engine.menuFocusIndex == 1)
+        drawTacticalButton(canvas,primary,"ENTRENAR",gold, engine.menuFocusIndex == 0)
+        drawTacticalButton(canvas,secondary,if (intro) "IR A LA PARTIDA" else "VOLVER",Color.WHITE,engine.menuFocusIndex == 1)
     }
 
     private fun drawPauseOverlay(canvas: Canvas, engine: GameEngine) {
