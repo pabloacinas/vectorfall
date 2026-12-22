@@ -1,0 +1,65 @@
+[
+  {
+    "name": "floor",
+    "origin": "Procedural • Blender",
+    "path": "app/src/main/assets/models3d/floor.glb",
+    "bytes": 14556,
+    "triangles": 164
+  },
+  {
+    "name": "lane",
+    "origin": "Procedural • Blender",
+    "path": "app/src/main/assets/models3d/lane.glb",
+    "bytes": 52188,
+    "triangles": 612
+  },
+  {
+    "name": "wall",
+    "origin": "Procedural • Blender",
+    "path": "app/src/main/assets/models3d/wall.glb",
+    "bytes": 38424,
+    "triangles": 448
+  },
+  {
+    "name": "gate",
+    "origin": "Procedural • Blender",
+    "path": "app/src/main/assets/models3d/gate.glb",
+    "bytes": 78440,
+    "triangles": 924
+  },
+  {
+    "name": "crate",
+    "origin": "Procedural • Blender",
+    "path": "app/src/main/assets/models3d/crate.glb",
+    "bytes": 36104,
+    "triangles": 420
+  },
+  {
+    "name": "barrel",
+    "origin": "Procedural • Blender",
+    "path": "app/src/main/assets/models3d/barrel.glb",
+    "bytes": 33748,
+    "triangles": 392
+  },
+  {
+    "name": "terminal",
+    "origin": "Procedural • Blender",
+    "path": "app/src/main/assets/models3d/terminal.glb",
+    "bytes": 31396,
+    "triangles": 364
+  },
+  {
+    "name": "ceniza",
+    "origin": "Procedural • Blender",
+    "path": "app/src/main/assets/models3d/ceniza.glb",
+    "bytes": 153988,
+    "triangles": 1640
+  },
+  {
+    "name": "zombie",
+    "origin": "Procedural • Blender",
+    "path": "app/src/main/assets/models3d/zombie.glb",
+    "bytes": 101032,
+    "triangles": 1036
+  }
+]
