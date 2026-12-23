@@ -53,13 +53,13 @@ class TouchController {
     fun resize(w: Float, h: Float) {
         screenW = w
         screenH = h
-        stickRadius = (h * 0.125f).coerceIn(85f, 150f)
+        stickRadius = (h * 0.125f).coerceIn(h * 0.11f, 150f)
 
-        val btnSize = (h * 0.132f).coerceIn(86f, 144f)
-        val margin = (h * 0.038f).coerceIn(22f, 46f)
+        val btnSize = (h * 0.132f).coerceIn(h * 0.115f, 144f)
+        val margin = (h * 0.036f).coerceIn(h * 0.028f, 44f)
 
         // Pause top-right
-        val pauseSize = (h * 0.092f).coerceIn(62f, 104f)
+        val pauseSize = (h * 0.092f).coerceIn(h * 0.082f, 104f)
         pauseBtnRect.set(w - margin - pauseSize, margin, w - margin, margin + pauseSize)
 
         // Dash bottom-right, Bomb above Dash
@@ -71,26 +71,26 @@ class TouchController {
         )
         bombBtnRect.set(
             w - margin - btnSize,
-            h - margin * 1.55f - btnSize * 2f,
+            h - margin * 1.45f - btnSize * 2f,
             w - margin,
-            h - margin * 1.55f - btnSize
+            h - margin * 1.45f - btnSize
         )
 
         // Compact weapon swap pill to the left of Dash
-        val swapW = (h * 0.23f).coerceIn(145f, 240f)
-        val swapH = (h * 0.095f).coerceIn(62f, 102f)
+        val swapW = (h * 0.23f).coerceIn(h * 0.20f, 240f)
+        val swapH = (h * 0.092f).coerceIn(h * 0.082f, 102f)
         swapWeaponBtnRect.set(
-            dashBtnRect.left - margin * 0.7f - swapW,
+            dashBtnRect.left - margin * 0.65f - swapW,
             h - margin - swapH,
-            dashBtnRect.left - margin * 0.7f,
+            dashBtnRect.left - margin * 0.65f,
             h - margin
         )
 
         reloadBtnRect.set(swapWeaponBtnRect)
-        reloadBtnRect.offset(0f, -swapH - margin * 0.3f)
+        reloadBtnRect.offset(0f, -swapH - margin * 0.28f)
         // Contextual Zombies Interact pill (bottom-center) — only active near doors/stations
-        val intW = (w * 0.27f).coerceIn(280f, 520f)
-        val intH = (h * 0.115f).coerceIn(74f, 120f)
+        val intW = (w * 0.26f).coerceIn(w * 0.22f, 480f)
+        val intH = (h * 0.112f).coerceIn(h * 0.098f, 118f)
         interactBtnRect.set(
             w * 0.5f - intW * 0.5f,
             h - margin - intH,

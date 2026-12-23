@@ -540,22 +540,18 @@ class GameEngine(context: Context) {
 
         when (state) {
             GameState.MAIN_MENU -> {
-                if (input.uiNavDir != 0) menuFocusIndex = (menuFocusIndex + input.uiNavDir + 5) % 5
+                if (input.uiNavDir != 0) menuFocusIndex = (menuFocusIndex + input.uiNavDir + 3) % 3
                 if (input.uiConfirm) {
                     when (menuFocusIndex) {
                         0 -> play()
                         1 -> { state = GameState.HOW_TO_PLAY; menuFocusIndex = 0 }
                         2 -> { previousStateForSettings = GameState.MAIN_MENU; state = GameState.SETTINGS; menuFocusIndex = 0 }
-                        3 -> openLab("bunker")
-                        4 -> openLab("helix")
                     }
                     audio.play(SfxType.PICKUP, 0.7f)
                     return
                 }
                 if (tap) {
                     when {
-                        renderer.menuLabRect.contains(tx, ty) -> openLab("bunker")
-                        renderer.menuHelixLabRect.contains(tx, ty) -> openLab("helix")
                         renderer.menuPlayRect.contains(tx, ty) -> {
                             audio.play(SfxType.UPGRADE, 0.7f)
                             play()
@@ -1345,21 +1341,50 @@ class GameEngine(context: Context) {
                 }
 
                 EnemyType.ORBITER -> {
-                    val desiredDist = 310f
-                    val radialPush = ((dist - desiredDist) / 140f).coerceIn(-1f, 1f)
-                    val tangentX = -dirY * e.orbitDir
-                    val tangentY = dirX * e.orbitDir
-                    val vx = (dirX * radialPush * 0.65f + tangentX * 0.9f) * e.speed
-                    val vy = (dirY * radialPush * 0.65f + tangentY * 0.9f) * e.speed
-                    e.vel.x += (vx - e.vel.x) * (dt * 4f).coerceAtMost(1f)
-                    e.vel.y += (vy - e.vel.y) * (dt * 4f).coerceAtMost(1f)
-                    e.shieldAngle = toPlayerAngle
-                    e.angle += dt * 1.8f
-
+                    // Riot-shield vanguard: blocks frontal fire, telegraphs a directional bash cone, then lunges
                     e.aiTimer -= dt
-                    if (e.aiTimer <= 0f) {
-                        e.aiTimer = 2.1f
-                        spawnEnemyBullet(e.pos.x, e.pos.y, cos(toPlayerAngle) * 395f, sin(toPlayerAngle) * 395f, 0xFFCC55FF.toInt())
+                    if (!e.isTelegraphing && !e.isCharging) {
+                        val desiredDist = 250f
+                        val radialPush = ((dist - desiredDist) / 130f).coerceIn(-0.6f, 1f)
+                        val tangentX = -dirY * e.orbitDir
+                        val tangentY = dirX * e.orbitDir
+                        val vx = (dirX * radialPush * 0.72f + tangentX * 0.78f) * e.speed
+                        val vy = (dirY * radialPush * 0.72f + tangentY * 0.78f) * e.speed
+                        e.vel.x += (vx - e.vel.x) * (dt * 4f).coerceAtMost(1f)
+                        e.vel.y += (vy - e.vel.y) * (dt * 4f).coerceAtMost(1f)
+                        e.shieldAngle = toPlayerAngle
+                        e.angle = toPlayerAngle
+                        if (dist < 360f && e.aiTimer <= 0f) {
+                            e.isTelegraphing = true
+                            e.aiTimer = 0.58f
+                            e.targetAngle = toPlayerAngle
+                            e.shieldAngle = toPlayerAngle
+                            e.vel.scale(0.18f)
+                        }
+                    } else if (e.isTelegraphing) {
+                        e.vel.scale(0.84f)
+                        e.angle = e.targetAngle
+                        e.shieldAngle = e.targetAngle
+                        if (e.aiTimer <= 0f) {
+                            e.isTelegraphing = false
+                            e.isCharging = true
+                            e.aiTimer = 0.34f
+                            e.vel.set(cos(e.targetAngle) * e.speed * 3.1f, sin(e.targetAngle) * e.speed * 3.1f)
+                            spawnRing(e.pos.x, e.pos.y, 0xFFFF9A38.toInt(), 0.25f, 14f, 64f)
+                        }
+                    } else if (e.isCharging) {
+                        e.shieldAngle = e.targetAngle
+                        e.vel.scale(0.95f)
+                        if (e.aiTimer <= 0f) {
+                            e.isCharging = false
+                            e.aiTimer = 2.35f
+                            // Localized riot-shield slam shockwave
+                            spawnRing(e.pos.x, e.pos.y, 0xFFFF8833.toInt(), 0.34f, 16f, 110f)
+                            spawnBurst(e.pos.x, e.pos.y, 0xFFFFAA44.toInt(), 8, 220f)
+                            if (!player.isInvulnerable && dist <= 110f + player.radius) {
+                                damagePlayer(DamageSource.CHARGE, e.pos.x, e.pos.y)
+                            }
+                        }
                     }
                 }
 
@@ -1444,10 +1469,10 @@ class GameEngine(context: Context) {
             if (hitWall) {
                 if (e.type == EnemyType.WANDERER) {
                     e.vel.scale(-0.85f)
-                } else if (e.type == EnemyType.CHARGER && e.isCharging) {
+                } else if ((e.type == EnemyType.CHARGER || e.type == EnemyType.ORBITER) && e.isCharging) {
                     e.isCharging = false
-                    e.aiTimer = 1.0f
-                    spawnBurst(e.pos.x, e.pos.y, 0xFFFF3344.toInt(), 8, 220f)
+                    e.aiTimer = if (e.type == EnemyType.ORBITER) 1.6f else 1.0f
+                    spawnBurst(e.pos.x, e.pos.y, 0xFFFF8833.toInt(), 8, 220f)
                 } else {
                     e.wallStuckTimer = 0.45f
                 }
@@ -1461,7 +1486,7 @@ class GameEngine(context: Context) {
             ) {
                 val source = when (e.type) {
                     EnemyType.MINI_CHASER -> DamageSource.PARASITE
-                    EnemyType.CHARGER -> if (e.isCharging) DamageSource.CHARGE else DamageSource.BITE
+                    EnemyType.CHARGER, EnemyType.ORBITER -> if (e.isCharging) DamageSource.CHARGE else DamageSource.BITE
                     EnemyType.BRUTE -> DamageSource.BRUTE
                     EnemyType.BOSS -> DamageSource.BOSS
                     else -> DamageSource.BITE

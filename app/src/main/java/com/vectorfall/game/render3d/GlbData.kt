@@ -6,8 +6,9 @@ import kotlin.math.atan2
 
 /**
  * Pure Kotlin parser for VECTORFALL's narrow glTF 2.0 binary (.glb) profile:
- * packed non-indexed triangles (position float3 + normal float3 + linear RGBA8 = 28 bytes/vertex),
- * root-pivoted rigid joints, and uniform local-Z quaternion animation tracks (Idle, Walk, Attack).
+ * - Stride 28 (legacy lab kits): position float3 + normal float3 + linear RGBA8
+ * - Stride 36 (full-game textured kits): position float3 + normal float3 + linear RGBA8 + TEXCOORD_0 float2
+ * - Root-pivoted rigid joints and uniform local-Z quaternion animation tracks (Idle, Walk, Attack).
  *
  * Uses a minimal built-in JSON parser so it runs cleanly in both Android and plain JVM unit tests.
  */
@@ -15,6 +16,8 @@ class GlbJoint(
     val name: String,
     val byteOffset: Int,
     val vertexCount: Int,
+    val byteStride: Int,
+    val hasTexCoords: Boolean,
     val pivotX: Float,
     val pivotY: Float,
     val pivotZ: Float
@@ -47,6 +50,9 @@ class GlbData(
             for (j in joints) sum += j.vertexCount / 3
             return sum
         }
+
+    val hasTexCoords: Boolean
+        get() = joints.isNotEmpty() && joints.all { it.hasTexCoords }
 
     companion object {
         private const val GLB_MAGIC = 0x46546c67
@@ -92,13 +98,18 @@ class GlbData(
                 val posAcc = accessors[(attrs["POSITION"] as Double).toInt()]
                 val posView = bufferViews[(posAcc["bufferView"] as Double).toInt()]
                 val stride = (posView["byteStride"] as Double).toInt()
-                check(stride == 28) { "Expected 28-byte vertex stride, got $stride" }
+                val hasUv = attrs.containsKey("TEXCOORD_0")
+                check(stride == 28 || (stride == 36 && hasUv)) {
+                    "Expected 28-byte (no UV) or 36-byte (with TEXCOORD_0) vertex stride, got stride=$stride hasUv=$hasUv"
+                }
                 val offset = (posView["byteOffset"] as Double).toInt()
                 val count = (posAcc["count"] as Double).toInt()
                 GlbJoint(
                     name = name,
                     byteOffset = offset,
                     vertexCount = count,
+                    byteStride = stride,
+                    hasTexCoords = hasUv,
                     pivotX = pivot[0].toFloat(),
                     pivotY = pivot[1].toFloat(),
                     pivotZ = pivot[2].toFloat()
@@ -182,7 +193,7 @@ private class MiniJson(private val s: String) {
     }
 
     private fun parseObject(): Map<String, Any?> {
-        i++ // '{'
+        i++
         val map = LinkedHashMap<String, Any?>()
         skipWs()
         if (s[i] == '}') { i++; return map }
@@ -203,7 +214,7 @@ private class MiniJson(private val s: String) {
     }
 
     private fun parseArray(): List<Any?> {
-        i++ // '['
+        i++
         val list = ArrayList<Any?>()
         skipWs()
         if (s[i] == ']') { i++; return list }
@@ -219,7 +230,7 @@ private class MiniJson(private val s: String) {
     }
 
     private fun parseString(): String {
-        i++ // '"'
+        i++
         val sb = StringBuilder()
         while (i < s.length) {
             val ch = s[i++]

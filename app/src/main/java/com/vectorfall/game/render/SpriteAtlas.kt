@@ -9,7 +9,8 @@ class SpriteAtlas(private val context: Context) {
     private fun compact(name: String) = context.assets.open(name).use {
         checkNotNull(BitmapFactory.decodeStream(it,null,BitmapFactory.Options().apply { inSampleSize = 2 }))
     }
-    private val arsenal = compact("arsenal.png")
+    private val arsenal3d = load("ui_weapons_3d.png")
+    private val stations3d = load("ui_stations_3d.png")
     private val gear = load("sector-kit.png")
     private val props = compact("props.png")
     private val ground = load("ground-kit.png")
@@ -35,15 +36,31 @@ class SpriteAtlas(private val context: Context) {
         c.drawBitmap(props, src, dst, paint)
     }
 
+    /** Renders the 3D Blender weapon icon matching [WeaponId.ordinal] (0..6) or knife (7). */
     fun weapon(c: Canvas, id: Int, x: Float, y: Float, width: Float) {
-        val col = id % 2
-        val row = id / 2
-        val w = arsenal.width / 2
-        val h = arsenal.height / 4
-        src.set(col*w+5,row*h+2,(col+1)*w-5,(row+1)*h-1)
-        val half = width/2
-        dst.set(x-half,y-half/4,x+half,y+half/4)
-        c.drawBitmap(arsenal,src,dst,paint.apply { alpha = 255 })
+        val clamped = id.coerceIn(0, 7)
+        val col = clamped % 2
+        val row = clamped / 2
+        val w = arsenal3d.width / 2
+        val h = arsenal3d.height / 4
+        src.set(col * w + 2, row * h + 2, (col + 1) * w - 2, (row + 1) * h - 2)
+        val halfW = width * 0.5f
+        val halfH = halfW * 0.5f
+        dst.set(x - halfW, y - halfH, x + halfW, y + halfH)
+        c.drawBitmap(arsenal3d, src, dst, paint.apply { alpha = 255 })
+    }
+
+    /** Renders the 3D Blender station icon matching [InteractableKind.ordinal] (0..11). */
+    fun station3d(c: Canvas, kindOrdinal: Int, x: Float, y: Float, side: Float) {
+        val clamped = kindOrdinal.coerceIn(0, 11)
+        val col = clamped % 4
+        val row = clamped / 4
+        val w = stations3d.width / 4
+        val h = stations3d.height / 3
+        src.set(col * w + 2, row * h + 2, (col + 1) * w - 2, (row + 1) * h - 2)
+        val r = side * 0.5f
+        dst.set(x - r, y - r, x + r, y + r)
+        c.drawBitmap(stations3d, src, dst, paint.apply { alpha = 255 })
     }
 
     fun gear(c: Canvas, id: Int, x: Float, y: Float, side: Float, alpha: Int = 255) =

@@ -127,7 +127,9 @@ internal class FrameSnapshot3D {
     var hasTrainingMark = false
     var trainX = 0f; var trainY = 0f
 
-    fun capture(engine: GameEngine, viewW: Int, viewH: Int) {
+    private val tmpClamp = FloatArray(2)
+
+    fun capture(engine: GameEngine, viewW: Int, viewH: Int, camera: Camera3D) {
         val state = engine.state
         isWorldActive = state == GameState.PLAYING || state == GameState.PAUSED ||
             state == GameState.SHOP || state == GameState.GAME_OVER
@@ -149,13 +151,9 @@ internal class FrameSnapshot3D {
         uiTime = engine.uiAnimTime
         shakeAmp = engine.screenShake * engine.screenShake * 30f
 
-        val viewScale = minOf(viewW / 1344f, viewH / 756f).coerceIn(0.50f, 1.95f)
-        val halfViewW = (viewW * 0.5f) / viewScale + 120f
-        val halfViewH = (viewH * 0.5f) / viewScale + 120f
-        val left = (halfViewW - 240f).coerceIn(0f, m.width * 0.5f)
-        val top = (halfViewH - 240f).coerceIn(0f, m.height * 0.5f)
-        camX = engine.camPos.x.coerceIn(left, m.width - left)
-        camY = engine.camPos.y.coerceIn(top, m.height - top)
+        camera.clampTargetSim(engine.camPos.x, engine.camPos.y, m.width, m.height, viewW, viewH, tmpClamp)
+        camX = tmpClamp[0]
+        camY = tmpClamp[1]
 
         for (i in unlockedZones.indices) {
             unlockedZones[i] = m.isZoneUnlocked(i)

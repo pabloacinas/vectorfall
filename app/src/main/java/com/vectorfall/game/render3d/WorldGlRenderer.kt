@@ -1,8 +1,10 @@
 package com.vectorfall.game.render3d
 
 import android.content.res.AssetManager
+import android.graphics.BitmapFactory
 import android.opengl.GLES20.*
 import android.opengl.GLSurfaceView
+import android.opengl.GLUtils
 import com.vectorfall.game.engine.GameConfig
 import com.vectorfall.game.engine.GameEngine
 import com.vectorfall.game.entities.EnemyType
@@ -18,8 +20,13 @@ import kotlin.random.Random
 
 /**
  * Full-game OpenGL ES 2.0 renderer for VECTORFALL.
- * Steps [GameEngine] at a fixed 60 Hz timestep, captures a zero-GC [FrameSnapshot3D],
- * and renders all 3 maps, covers, 12 stations, 8 weapons, all enemies/bosses, and dynamic VFX in 3D.
+ *
+ * Features:
+ * - High-angle tactical 2.5D perspective camera (72° elevation, 26° FOV, real frustum culling/clamping).
+ * - UV + Albedo + Tangent-Space Normal Mapping PBR-lite shader for Búnker 17 (Poly Haven + ambientCG CC0).
+ * - Deterministic Búnker 17 environmental ground decals (tire tracks, rubble, stencil arrows, casings).
+ * - Textured CC0 Kenney Particle Pack 1.1 VFX (muzzle flashes anchored to barrel tip, smoke, fire, sparks, tracers).
+ * - Fixed 60 Hz simulation step + zero-GC snapshot & batching.
  */
 internal class WorldGlRenderer(
     private val assets: AssetManager,
@@ -30,10 +37,20 @@ internal class WorldGlRenderer(
     val camera = Camera3D()
     private val snapshot = FrameSnapshot3D()
     private val meshes = HashMap<String, Mesh3D>()
-    private val fx = FxBatch3D(16384)
+    private val fx = FxBatch3D(12288)
     private var builtMap: MapScene3D.BuiltMap? = null
     private var builtMapVersion = -1
     private var builtSpawnPts: FloatArray = FloatArray(0)
+
+    // Material textures (loaded from assets/textures3d/)
+    private var texFloorAlbedo = 0
+    private var texFloorNrm = 0
+    private var texWallAlbedo = 0
+    private var texWallNrm = 0
+    private var texMetalAlbedo = 0
+    private var texMetalNrm = 0
+    private var texDecals = 0
+    private var texVfx = 0
 
     private var meshProg = 0
     private var uModel = 0
@@ -48,9 +65,15 @@ internal class WorldGlRenderer(
     private var uAlpha = 0
     private var uCutaway = 0
     private var uPlayerPos = 0
+    private var uPlayerAim = 0
+    private var uEyePos = 0
     private var uTint = 0
     private var uEmissive = 0
     private var uFogCenter = 0
+    private var uTexMix = 0
+    private var uNormStr = 0
+    private var uAlbedoTex = 0
+    private var uNormalTex = 0
     private var uLights = 0
     private var uLightCols = 0
     private var uShadows = 0
@@ -58,6 +81,8 @@ internal class WorldGlRenderer(
 
     private var fxProg = 0
     private var uFxCamera = 0
+    private var uFxTex = 0
+    private var uFxUseTex = 0
 
     private var viewW = 1280
     private var viewH = 720
@@ -68,8 +93,8 @@ internal class WorldGlRenderer(
     private val lightPos = FloatArray(12)
     private val lightCol = FloatArray(12)
     private val shadowBuf = FloatArray(24)
+    private val muzzlePos = FloatArray(3)
 
-    // Reusable buffers for sorting up to 11 nearest enemy shadows without allocating
     private val shadowIdx = IntArray(GameConfig.MAX_ENEMIES)
     private val shadowDist = FloatArray(GameConfig.MAX_ENEMIES)
 
@@ -99,13 +124,38 @@ internal class WorldGlRenderer(
         return prog
     }
 
+    private fun loadTexture(assetPath: String, repeat: Boolean): Int {
+        val id = IntArray(1)
+        glGenTextures(1, id, 0)
+        glBindTexture(GL_TEXTURE_2D, id[0])
+        val wrap = if (repeat) GL_REPEAT else GL_CLAMP_TO_EDGE
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
+        val bmp = assets.open(assetPath).use { BitmapFactory.decodeStream(it) }
+        check(bmp != null) { "Missing texture asset: $assetPath" }
+        GLUtils.texImage2D(GL_TEXTURE_2D, 0, bmp, 0)
+        glGenerateMipmap(GL_TEXTURE_2D)
+        bmp.recycle()
+        return id[0]
+    }
+
+    private fun bindMaterial(albedoTex: Int, nrmTex: Int, texMix: Float, normStr: Float) {
+        glActiveTexture(GL_TEXTURE0)
+        glBindTexture(GL_TEXTURE_2D, albedoTex)
+        glActiveTexture(GL_TEXTURE1)
+        glBindTexture(GL_TEXTURE_2D, nrmTex)
+        glUniform1f(uTexMix, texMix)
+        glUniform1f(uNormStr, if (snapshot.quality == 0) 0f else normStr)
+    }
+
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-        // Release old references on EGL context loss/recreation
         meshes.clear()
         builtMap = null
         builtMapVersion = -1
 
-        meshProg = linkProgram(MESH_VERT_SHADER, MESH_FRAG_SHADER, listOf("position", "normal", "color"))
+        meshProg = linkProgram(MESH_VERT_SHADER, MESH_FRAG_SHADER, listOf("position", "normal", "color", "texcoord"))
         uModel = glGetUniformLocation(meshProg, "uModel")
         uCamera = glGetUniformLocation(meshProg, "uCamera")
         uTheme = glGetUniformLocation(meshProg, "uTheme")
@@ -118,22 +168,38 @@ internal class WorldGlRenderer(
         uAlpha = glGetUniformLocation(meshProg, "uAlpha")
         uCutaway = glGetUniformLocation(meshProg, "uCutaway")
         uPlayerPos = glGetUniformLocation(meshProg, "uPlayerPos")
+        uPlayerAim = glGetUniformLocation(meshProg, "uPlayerAim")
+        uEyePos = glGetUniformLocation(meshProg, "uEyePos")
         uTint = glGetUniformLocation(meshProg, "uTint")
         uEmissive = glGetUniformLocation(meshProg, "uEmissive")
         uFogCenter = glGetUniformLocation(meshProg, "uFogCenter")
+        uTexMix = glGetUniformLocation(meshProg, "uTexMix")
+        uNormStr = glGetUniformLocation(meshProg, "uNormStr")
+        uAlbedoTex = glGetUniformLocation(meshProg, "uAlbedoTex")
+        uNormalTex = glGetUniformLocation(meshProg, "uNormalTex")
         uLights = glGetUniformLocation(meshProg, "uLights[0]")
         uLightCols = glGetUniformLocation(meshProg, "uLightCols[0]")
         uShadows = glGetUniformLocation(meshProg, "uShadows[0]")
         uShadowCount = glGetUniformLocation(meshProg, "uShadowCount")
 
-        fxProg = linkProgram(FX_VERT_SHADER, FX_FRAG_SHADER, listOf("position", "color"))
+        fxProg = linkProgram(FX_VERT_SHADER, FX_FRAG_SHADER, listOf("position", "texcoord", "color"))
         uFxCamera = glGetUniformLocation(fxProg, "uCamera")
+        uFxTex = glGetUniformLocation(fxProg, "uFxTex")
+        uFxUseTex = glGetUniformLocation(fxProg, "uUseTex")
+
+        texFloorAlbedo = loadTexture("textures3d/bunker_floor_albedo.jpg", repeat = true)
+        texFloorNrm = loadTexture("textures3d/bunker_floor_nrm.jpg", repeat = true)
+        texWallAlbedo = loadTexture("textures3d/bunker_wall_albedo.jpg", repeat = true)
+        texWallNrm = loadTexture("textures3d/bunker_wall_nrm.jpg", repeat = true)
+        texMetalAlbedo = loadTexture("textures3d/bunker_metal_albedo.jpg", repeat = true)
+        texMetalNrm = loadTexture("textures3d/bunker_metal_nrm.jpg", repeat = true)
+        texDecals = loadTexture("textures3d/bunker_decals.png", repeat = false)
+        texVfx = loadTexture("textures3d/vfx_atlas.png", repeat = false)
 
         glEnable(GL_DEPTH_TEST)
         glDepthFunc(GL_LEQUAL)
         glDisable(GL_CULL_FACE)
 
-        // Preload every required gameplay GLB once so in-game transitions never hitch
         for (name in MapScene3D.requiredModels()) {
             meshes[name] = Mesh3D(assets, name)
         }
@@ -193,22 +259,21 @@ internal class WorldGlRenderer(
         val px3 = snapshot.px * s
         val pz3 = snapshot.py * s
 
-        // Light 0: player flashlight / muzzle burst
+        // Light 0: warm muzzle burst / tactical weapon light
         val muzzle = (snapshot.pMuzzle / 0.055f).coerceIn(0f, 1f)
         val aimX = cos(snapshot.pAimAngle)
         val aimZ = sin(snapshot.pAimAngle)
-        lightPos[0] = px3 + aimX * (1.25f - muzzle * 0.55f)
-        lightPos[1] = 1.45f
-        lightPos[2] = pz3 + aimZ * (1.25f - muzzle * 0.55f)
+        lightPos[0] = px3 + aimX * (1.15f - muzzle * 0.35f)
+        lightPos[1] = 1.25f
+        lightPos[2] = pz3 + aimZ * (1.15f - muzzle * 0.35f)
         if (muzzle > 0.05f) {
-            lightCol[0] = 0.95f * muzzle + 0.25f
-            lightCol[1] = 0.72f * muzzle + 0.22f
-            lightCol[2] = 0.35f * muzzle + 0.16f
+            lightCol[0] = 0.95f * muzzle + 0.18f
+            lightCol[1] = 0.65f * muzzle + 0.16f
+            lightCol[2] = 0.28f * muzzle + 0.10f
         } else {
-            lightCol[0] = 0.28f; lightCol[1] = 0.26f; lightCol[2] = 0.20f
+            lightCol[0] = 0.22f; lightCol[1] = 0.20f; lightCol[2] = 0.14f
         }
 
-        // Default remaining 3 lights off
         for (k in 1..3) {
             lightPos[k * 3] = 999f; lightPos[k * 3 + 1] = 2f; lightPos[k * 3 + 2] = 999f
             lightCol[k * 3] = 0f; lightCol[k * 3 + 1] = 0f; lightCol[k * 3 + 2] = 0f
@@ -216,20 +281,18 @@ internal class WorldGlRenderer(
 
         if (snapshot.quality > 0) {
             var nextLight = 1
-            // Light 1: active hazard/trap or closest glowing grenade
             for (i in 0 until snapshot.stationCount) {
                 val st = snapshot.stations[i]
                 if (st.kind == InteractableKind.LASER_TRAP && st.activeTimer > 0f) {
                     lightPos[3] = (st.trapX + st.trapW * 0.5f) * s
                     lightPos[4] = 1.4f
                     lightPos[5] = (st.trapY + st.trapH * 0.5f) * s
-                    lightCol[3] = 0.1f; lightCol[4] = 0.75f; lightCol[5] = 0.95f
+                    lightCol[3] = 0.1f; lightCol[4] = 0.72f; lightCol[5] = 0.92f
                     nextLight = 2
                     break
                 }
             }
 
-            // Fill remaining lights with nearest visible glowing stations
             for (slot in nextLight..3) {
                 var bestIdx = -1
                 var bestDist = Float.MAX_VALUE
@@ -253,19 +316,19 @@ internal class WorldGlRenderer(
                     val st = snapshot.stations[bestIdx]
                     val powered = !st.requiresPower || snapshot.powerOn
                     lightPos[slot * 3] = st.x * s
-                    lightPos[slot * 3 + 1] = 1.55f
+                    lightPos[slot * 3 + 1] = 1.45f
                     lightPos[slot * 3 + 2] = st.y * s
                     if (!powered) {
-                        lightCol[slot * 3] = 0.55f; lightCol[slot * 3 + 1] = 0.08f; lightCol[slot * 3 + 2] = 0.05f
+                        lightCol[slot * 3] = 0.42f; lightCol[slot * 3 + 1] = 0.08f; lightCol[slot * 3 + 2] = 0.05f
                     } else when (st.kind) {
-                        InteractableKind.CRYO -> { lightCol[slot * 3] = 0.10f; lightCol[slot * 3 + 1] = 0.55f; lightCol[slot * 3 + 2] = 0.72f }
-                        InteractableKind.BRAZIER -> { lightCol[slot * 3] = 0.85f; lightCol[slot * 3 + 1] = 0.36f; lightCol[slot * 3 + 2] = 0.08f }
-                        InteractableKind.PACK_A_PUNCH -> { lightCol[slot * 3] = 0.52f; lightCol[slot * 3 + 1] = 0.14f; lightCol[slot * 3 + 2] = 0.76f }
-                        InteractableKind.PERK_MACHINE -> { lightCol[slot * 3] = 0.12f; lightCol[slot * 3 + 1] = 0.42f; lightCol[slot * 3 + 2] = 0.72f }
-                        InteractableKind.TELEPORTER -> { lightCol[slot * 3] = 0.12f; lightCol[slot * 3 + 1] = 0.65f; lightCol[slot * 3 + 2] = 0.58f }
-                        InteractableKind.SUPPLY -> { lightCol[slot * 3] = 0.16f; lightCol[slot * 3 + 1] = 0.52f; lightCol[slot * 3 + 2] = 0.24f }
-                        InteractableKind.POWER_SWITCH -> { lightCol[slot * 3] = 0.65f; lightCol[slot * 3 + 1] = 0.56f; lightCol[slot * 3 + 2] = 0.12f }
-                        else -> { lightCol[slot * 3] = 0.62f; lightCol[slot * 3 + 1] = 0.42f; lightCol[slot * 3 + 2] = 0.14f }
+                        InteractableKind.CRYO -> { lightCol[slot * 3] = 0.10f; lightCol[slot * 3 + 1] = 0.48f; lightCol[slot * 3 + 2] = 0.64f }
+                        InteractableKind.BRAZIER -> { lightCol[slot * 3] = 0.78f; lightCol[slot * 3 + 1] = 0.34f; lightCol[slot * 3 + 2] = 0.08f }
+                        InteractableKind.PACK_A_PUNCH -> { lightCol[slot * 3] = 0.46f; lightCol[slot * 3 + 1] = 0.14f; lightCol[slot * 3 + 2] = 0.66f }
+                        InteractableKind.PERK_MACHINE -> { lightCol[slot * 3] = 0.14f; lightCol[slot * 3 + 1] = 0.44f; lightCol[slot * 3 + 2] = 0.22f }
+                        InteractableKind.TELEPORTER -> { lightCol[slot * 3] = 0.12f; lightCol[slot * 3 + 1] = 0.56f; lightCol[slot * 3 + 2] = 0.52f }
+                        InteractableKind.SUPPLY -> { lightCol[slot * 3] = 0.24f; lightCol[slot * 3 + 1] = 0.38f; lightCol[slot * 3 + 2] = 0.18f }
+                        InteractableKind.POWER_SWITCH -> { lightCol[slot * 3] = 0.58f; lightCol[slot * 3 + 1] = 0.44f; lightCol[slot * 3 + 2] = 0.12f }
+                        else -> { lightCol[slot * 3] = 0.48f; lightCol[slot * 3 + 1] = 0.34f; lightCol[slot * 3 + 2] = 0.12f }
                     }
                 }
             }
@@ -321,11 +384,11 @@ internal class WorldGlRenderer(
                 accumulator -= fixedDt
                 steps++
             }
-            snapshot.capture(engine, viewW, viewH)
+            snapshot.capture(engine, viewW, viewH, camera)
         }
 
         if (!snapshot.isWorldActive) {
-            glClearColor(0.02f, 0.027f, 0.055f, 1f)
+            glClearColor(0.02f, 0.024f, 0.032f, 1f)
             glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
             onFrameReady()
             return
@@ -340,8 +403,9 @@ internal class WorldGlRenderer(
         onFrameReady()
 
         val theme = snapshot.mapId.ordinal
+        val isBunker = theme == 0
         when (theme) {
-            0 -> glClearColor(0.024f, 0.028f, 0.036f, 1f)
+            0 -> glClearColor(0.038f, 0.040f, 0.036f, 1f)
             1 -> glClearColor(0.015f, 0.034f, 0.052f, 1f)
             else -> glClearColor(0.032f, 0.020f, 0.018f, 1f)
         }
@@ -352,26 +416,32 @@ internal class WorldGlRenderer(
         val pz3 = snapshot.py * s
 
         glUseProgram(meshProg)
-        for (i in 0..2) glEnableVertexAttribArray(i)
+        for (i in 0..3) glEnableVertexAttribArray(i)
+        glUniform1i(uAlbedoTex, 0)
+        glUniform1i(uNormalTex, 1)
         glUniformMatrix4fv(uCamera, 1, false, camera.vpSnapshot, 0)
         glUniform1f(uTheme, theme.toFloat())
         glUniform1f(uPower, if (snapshot.powerOn) 1f else 0f)
         glUniform1f(uHellhound, if (snapshot.hellhoundWave) 1f else 0f)
         glUniform2f(uPlayerPos, px3, pz3)
+        glUniform2f(uPlayerAim, cos(snapshot.pAimAngle), sin(snapshot.pAimAngle))
+        glUniform3f(uEyePos, camera.eyeX, camera.eyeY, camera.eyeZ)
         glUniform2f(uFogCenter, camera.targetX, camera.targetZ)
         populateLightsAndShadows()
 
         // 1. Floor cells
         setInstance()
+        bindMaterial(texFloorAlbedo, texFloorNrm, if (isBunker) 0.90f else 0f, if (isBunker) 0.72f else 0f)
         for (cell in map.floors) {
-            if (!camera.isVisibleSim(cell.simX, cell.simY, 260f)) continue
+            if (!camera.isVisibleSim(cell.simX, cell.simY, 220f)) continue
             val locked = !snapshot.unlockedZones[cell.zoneId.coerceIn(0, 7)]
-            glUniform1f(uDarken, if (locked) 0.56f else 0f)
+            glUniform1f(uDarken, if (locked) 0.54f else 0f)
             meshes[cell.model]?.draw(uModel, cell.x3d, 0f, cell.z3d, cell.yawDeg)
         }
 
         // 2. Spawn vents
-        setInstance(emissive = 0.6f)
+        setInstance(emissive = 0.5f)
+        bindMaterial(texMetalAlbedo, texMetalNrm, if (isBunker) 0.80f else 0f, if (isBunker) 0.55f else 0f)
         val ventMesh = meshes[MapScene3D.ventModel(snapshot.mapId)]
         if (ventMesh != null) {
             var i = 0
@@ -385,35 +455,46 @@ internal class WorldGlRenderer(
         }
 
         // 3. Recessed void bays
-        setInstance(darken = 0.15f)
+        setInstance(darken = 0.18f)
+        bindMaterial(texWallAlbedo, texWallNrm, if (isBunker) 0.85f else 0f, if (isBunker) 0.65f else 0f)
         for (v in map.voids) {
-            if (!camera.isVisibleSim(v.simX, v.simY, 260f)) continue
+            if (!camera.isVisibleSim(v.simX, v.simY, 220f)) continue
             meshes[v.model]?.draw(uModel, v.x3d, 0f, v.z3d)
         }
 
-        // 4. Walls & map cover props (with smart south-wall cutaway dither on walls only)
+        // 4. Walls (concrete texture + cutaway) & cover props (metal/wood wear, solid)
         setInstance()
+        var boundCoverMat = false
+        bindMaterial(texWallAlbedo, texWallNrm, if (isBunker) 0.88f else 0f, if (isBunker) 0.70f else 0f)
         for (w in map.walls) {
-            if (!camera.isVisibleSim(w.simX, w.simY, 360f)) continue
+            if (!camera.isVisibleSim(w.simX, w.simY, 300f)) continue
+            if (w.isCover && !boundCoverMat) {
+                bindMaterial(texMetalAlbedo, texMetalNrm, if (isBunker) 0.72f else 0f, if (isBunker) 0.52f else 0f)
+                boundCoverMat = true
+            } else if (!w.isCover && boundCoverMat) {
+                bindMaterial(texWallAlbedo, texWallNrm, if (isBunker) 0.88f else 0f, if (isBunker) 0.70f else 0f)
+                boundCoverMat = false
+            }
             glUniform1f(uCutaway, if (w.isCover) 0f else 1f)
             meshes[w.model]?.draw(
                 uModel, w.x3d, 0f, w.z3d, w.yawDeg,
-                sx = w.scaleX, sy = if (w.isCover) w.scaleX else 1f, sz = w.scaleZ
+                sx = w.scaleX, sy = w.scaleY, sz = w.scaleZ
             )
         }
 
-        // 5. Closed / animating doors
+        // 5. Closed / animating blast doors
+        bindMaterial(texMetalAlbedo, texMetalNrm, if (isBunker) 0.82f else 0f, if (isBunker) 0.60f else 0f)
         val gateMesh = meshes[MapScene3D.gateModel(snapshot.mapId)]
         if (gateMesh != null) {
             for (i in 0 until snapshot.doorCount) {
                 val d = snapshot.doors[i]
                 if (d.isOpen && d.openAnim <= 0.01f) continue
                 val cx = d.x + d.w * 0.5f; val cy = d.y + d.h * 0.5f
-                if (!camera.isVisibleSim(cx, cy, 320f)) continue
+                if (!camera.isVisibleSim(cx, cy, 280f)) continue
                 val vertical = d.h > d.w
                 val len3d = (if (vertical) d.h else d.w) * s
-                val sink = if (d.isOpen) (1f - d.openAnim) * -2.3f else 0f
-                setInstance(cutaway = if (d.isOpen) 0f else 1f, emissive = 1.2f)
+                val sink = if (d.isOpen) (1f - d.openAnim) * -2.75f else 0f
+                setInstance(cutaway = if (d.isOpen) 0f else 1f, emissive = 1.0f)
                 gateMesh.draw(
                     uModel, cx * s, sink, cy * s,
                     yawDeg = if (vertical) 90f else 0f,
@@ -423,37 +504,39 @@ internal class WorldGlRenderer(
         }
 
         // 6. Stations & Interactables
+        bindMaterial(texMetalAlbedo, texMetalNrm, if (isBunker) 0.66f else 0f, if (isBunker) 0.44f else 0f)
+        val stSc = MapScene3D.STATION_SCALE
         for (i in 0 until snapshot.stationCount) {
             val st = snapshot.stations[i]
             if (!snapshot.unlockedZones[st.zoneId.coerceIn(0, 7)]) continue
             if (!camera.isVisibleSim(st.x, st.y, 180f)) continue
             val powered = !st.requiresPower || snapshot.powerOn
             val alpha = if (st.used && st.kind == InteractableKind.SALVAGE) 0.52f else 1f
-            val activeGlow = if (st.activeTimer > 0f) 1.8f else if (powered) 1.15f else 0.45f
-            setInstance(darken = if (!powered) 0.45f else 0f, alpha = alpha, emissive = activeGlow)
+            val activeGlow = if (st.activeTimer > 0f) 1.55f else if (powered) 0.95f else 0.35f
+            setInstance(darken = if (!powered) 0.42f else 0f, alpha = alpha, emissive = activeGlow)
             val mesh = meshes[MapScene3D.stationModel(st.kind)]
-            mesh?.draw(uModel, st.x * s, 0f, st.y * s)
+            mesh?.draw(uModel, st.x * s, 0f, st.y * s, sx = stSc, sy = stSc, sz = stSc)
 
-            // Floating rotating weapon above wall gun racks and rolling/ready mystery box
             if (st.kind == InteractableKind.WALL_WEAPON && st.weaponId != null) {
                 val wm = meshes[MapScene3D.weaponModel(st.weaponId!!)]
-                val bob = 1.08f + sin(snapshot.uiTime * 2.5f + i) * 0.06f
-                setInstance(emissive = 1.3f)
-                wm?.draw(uModel, st.x * s, bob, st.y * s, yawDeg = (snapshot.uiTime * 35f) % 360f, sx = 1.15f, sy = 1.15f, sz = 1.15f)
+                val bob = 1.02f + sin(snapshot.uiTime * 2.5f + i) * 0.05f
+                setInstance(emissive = 1.0f)
+                wm?.draw(uModel, st.x * s, bob, st.y * s, yawDeg = (snapshot.uiTime * 35f) % 360f, sx = 1.05f, sy = 1.05f, sz = 1.05f)
             } else if (st.kind == InteractableKind.MYSTERY_BOX && st.boxPhase != BoxPhase.IDLE) {
                 val wpn = if (st.boxPhase == BoxPhase.ROLLING) st.boxDisplayWeapon else st.boxResultWeapon
                 val wm = meshes[MapScene3D.weaponModel(wpn)]
-                setInstance(emissive = 1.6f)
-                wm?.draw(uModel, st.x * s, 1.48f + sin(snapshot.uiTime * 6f) * 0.09f, st.y * s,
-                    yawDeg = (snapshot.uiTime * 140f) % 360f, sx = 1.25f, sy = 1.25f, sz = 1.25f)
+                setInstance(emissive = 1.35f)
+                wm?.draw(uModel, st.x * s, 1.38f + sin(snapshot.uiTime * 6f) * 0.08f, st.y * s,
+                    yawDeg = (snapshot.uiTime * 140f) % 360f, sx = 1.15f, sy = 1.15f, sz = 1.15f)
             }
         }
 
         // 7. Pickups, mines & flying grenades
+        bindMaterial(texMetalAlbedo, texMetalNrm, if (isBunker) 0.45f else 0f, if (isBunker) 0.25f else 0f)
         for (i in 0 until snapshot.pickupCount) {
             val pk = snapshot.pickups[i]
             if (!camera.isVisibleSim(pk.x, pk.y, 120f)) continue
-            val bob = 0.28f + sin(pk.age * 5.2f) * 0.09f
+            val bob = 0.24f + sin(pk.age * 5.2f) * 0.08f
             val spin = (pk.age * if (pk.type.isZombiesDrop) 115f else 55f) % 360f
             val isDrop = pk.type.isZombiesDrop || pk.type == PickupType.RAPID_FIRE || pk.type == PickupType.OVERDRIVE
             if (isDrop) {
@@ -461,13 +544,13 @@ internal class WorldGlRenderer(
                     tintR = FxBatch3D.red(pk.color),
                     tintG = FxBatch3D.green(pk.color),
                     tintB = FxBatch3D.blue(pk.color),
-                    tintA = 0.65f,
-                    emissive = 1.65f
+                    tintA = 0.60f,
+                    emissive = 1.45f
                 )
             } else {
-                setInstance(emissive = 1.25f)
+                setInstance(emissive = 1.0f)
             }
-            val sc = if (pk.type.isZombiesDrop) 1.05f else 0.92f
+            val sc = if (pk.type.isZombiesDrop) 0.90f else 0.80f
             meshes[MapScene3D.pickupModel(pk.type)]?.draw(uModel, pk.x * s, bob, pk.y * s, yawDeg = spin, sx = sc, sy = sc, sz = sc)
         }
 
@@ -476,26 +559,27 @@ internal class WorldGlRenderer(
             for (i in 0 until snapshot.mineCount) {
                 val mn = snapshot.mines[i]
                 if (!camera.isVisibleSim(mn.x, mn.y, 100f)) continue
-                setInstance(emissive = if (mn.armed) 1.6f else 0.8f)
-                mineMesh.draw(uModel, mn.x * s, 0.02f, mn.y * s)
+                setInstance(emissive = if (mn.armed) 1.5f else 0.7f)
+                mineMesh.draw(uModel, mn.x * s, 0.02f, mn.y * s, sx = 0.85f, sy = 0.85f, sz = 0.85f)
             }
         }
 
         val grenMesh = meshes["pickup_grenade"]
         if (grenMesh != null) {
-            setInstance(emissive = 1.2f)
+            setInstance(emissive = 1.0f)
             for (i in 0 until snapshot.grenadeCount) {
                 val g = snapshot.grenades[i]
                 if (g.aiming) continue
                 val t = ((1.2f - g.fuse) / 1.2f).coerceIn(0f, 1f)
                 val gx = g.ox + (g.x - g.ox) * t
                 val gy = g.oy + (g.y - g.oy) * t
-                val arc = sin(t * PI.toFloat()) * 2.2f
-                grenMesh.draw(uModel, gx * s, arc + 0.12f, gy * s, yawDeg = t * 540f, pitchDeg = t * 360f, sx = 0.85f, sy = 0.85f, sz = 0.85f)
+                val arc = sin(t * PI.toFloat()) * 2.0f
+                grenMesh.draw(uModel, gx * s, arc + 0.10f, gy * s, yawDeg = t * 540f, pitchDeg = t * 360f, sx = 0.75f, sy = 0.75f, sz = 0.75f)
             }
         }
 
         // 8. Fallen corpses (quality >= 1)
+        bindMaterial(texMetalAlbedo, texMetalNrm, if (isBunker) 0.34f else 0f, if (isBunker) 0.25f else 0f)
         if (snapshot.quality > 0) {
             for (i in 0 until snapshot.fallenCount) {
                 val f = snapshot.fallen[i]
@@ -516,17 +600,17 @@ internal class WorldGlRenderer(
                     13 -> "enemy_parasite"
                     else -> if (theme == 1) "helix_zombie" else if (theme == 2) "enemy_crypt_zombie" else "zombie"
                 }
-                setInstance(darken = 0.45f, alpha = fade * 0.85f, emissive = 0.3f)
+                setInstance(darken = 0.45f, alpha = fade * 0.85f, emissive = 0.25f)
                 meshes[mName]?.draw(
-                    uModel, f.x * s, 0.10f, f.y * s,
+                    uModel, f.x * s, 0.08f, f.y * s,
                     yawDeg = -f.angle * 57.29578f,
-                    sx = 0.9f, sy = 0.9f, sz = 0.9f,
+                    sx = 0.72f, sy = 0.72f, sz = 0.72f,
                     pitchDeg = 82f * prog
                 )
             }
         }
 
-        // 9. Active enemies & bosses
+        // 9. Active enemies & bosses (subtle armor/cloth wear so silhouettes pop against concrete)
         val eliteMesh = meshes["elite_plate"]
         for (i in 0 until snapshot.enemyCount) {
             val e = snapshot.enemies[i]
@@ -548,19 +632,20 @@ internal class WorldGlRenderer(
                 stun = if (e.stun > 0f) 0.72f else 0f,
                 burn = if (e.burn > 0f) 0.65f else 0f,
                 alpha = blink,
-                emissive = if (e.type == EnemyType.BOSS || e.elite) 1.35f else 1.05f
+                emissive = if (e.type == EnemyType.BOSS || e.elite) 1.20f else 0.85f
             )
             mesh.draw(uModel, e.x * s, 0f, e.y * s, yawDeg = yaw, sx = scale, sy = scale, sz = scale, clip = clip, time = animTime)
 
             if (e.elite && eliteMesh != null) {
-                val h = if (e.type == EnemyType.BRUTE) 2.9f else 2.25f
-                setInstance(emissive = 1.6f)
-                eliteMesh.draw(uModel, e.x * s, h + sin(snapshot.uiTime * 5f + i) * 0.08f, e.y * s,
-                    yawDeg = yaw, sx = 0.85f, sy = 0.85f, sz = 0.85f)
+                val h = if (e.type == EnemyType.BRUTE) 2.55f else 1.85f
+                setInstance(emissive = 1.45f)
+                eliteMesh.draw(uModel, e.x * s, h + sin(snapshot.uiTime * 5f + i) * 0.06f, e.y * s,
+                    yawDeg = yaw, sx = 0.72f, sy = 0.72f, sz = 0.72f)
             }
         }
 
-        // 10. Operator CENIZA-1 (split legs & torso aiming + active 3D weapon)
+        // 10. Operator CENIZA-1 (scale 0.74 -> 1.49m tall, exact weapon muzzle anchor)
+        val recoil = (snapshot.pMuzzle / 0.055f).coerceIn(0f, 1f) * 0.12f
         val heroMesh = meshes["ceniza"]
         if (heroMesh != null) {
             val weaponMesh = meshes[MapScene3D.weaponModel(snapshot.pWeapon, snapshot.pNeedsKnife)]
@@ -569,17 +654,16 @@ internal class WorldGlRenderer(
             val upperClip = if (snapshot.pMuzzle > 0f) 2 else if (moving) 1 else 0
             val legTime = if (snapshot.pIsDashing) snapshot.time * 2.1f else snapshot.time
             val upperTime = if (upperClip == 2) (0.055f - snapshot.pMuzzle).coerceAtLeast(0f) * 3.8f else snapshot.time
-            val recoil = (snapshot.pMuzzle / 0.055f).coerceIn(0f, 1f) * 0.14f
             val lean = if (snapshot.pIsDashing) -14f else 0f
             setInstance(
                 flash = if (snapshot.pHurt > 0.6f) 0.9f else 0f,
-                emissive = if (snapshot.pOverdrive) 1.55f else 1.15f
+                emissive = if (snapshot.pOverdrive) 1.35f else 0.95f
             )
             heroMesh.drawOperator(
                 uModel, px3, pz3,
                 moveYawDeg = -snapshot.pMoveAngle * 57.29578f,
                 aimYawDeg = -snapshot.pAimAngle * 57.29578f,
-                scale = 0.98f,
+                scale = MapScene3D.HERO_SCALE,
                 legClip = legClip, upperClip = upperClip,
                 legTime = legTime, upperTime = upperTime,
                 weaponMesh = weaponMesh,
@@ -588,33 +672,60 @@ internal class WorldGlRenderer(
             )
         }
 
-        // 11. Translucent & Additive 3D FX passes
-        drawFxPasses(s, px3, pz3)
+        Mesh3D.computeMuzzleWorldPos(px3, pz3, snapshot.pAimAngle, MapScene3D.HERO_SCALE, snapshot.pWeapon, recoil, muzzlePos)
+
+        // 11. Decals & Textured CC0 VFX passes
+        drawFxPasses(map, s, px3, pz3)
     }
 
-    private fun drawFxPasses(s: Float, px3: Float, pz3: Float) {
+    private fun drawFxPasses(map: MapScene3D.BuiltMap, s: Float, px3: Float, pz3: Float) {
         glUseProgram(fxProg)
-        glDisableVertexAttribArray(2)
+        glDisableVertexAttribArray(3)
         glEnableVertexAttribArray(0)
         glEnableVertexAttribArray(1)
+        glEnableVertexAttribArray(2)
         glUniformMatrix4fv(uFxCamera, 1, false, camera.vpSnapshot, 0)
+        glUniform1i(uFxTex, 0)
 
-        // --- Pass A: Alpha-blended ground decals, cones, warnings, blood, casings ---
+        // --- Pass 0: Búnker 17 environmental ground decals (tire tracks, rubble, arrows, casings) ---
+        if (map.decals.isNotEmpty()) {
+            fx.begin()
+            for (d in map.decals) {
+                if (!camera.isVisibleSim(d.simX, d.simY, 180f)) continue
+                val locked = !snapshot.unlockedZones[d.zoneId.coerceIn(0, 7)]
+                val lum = if (locked) 0.36f else 0.86f
+                fx.groundSpriteXZ(d.x3d, d.z3d, d.halfSize, d.halfSize, 0.022f, d.angleRad, d.tile, 2, 2, lum, lum, lum, d.alpha)
+            }
+            fx.flush(additive = false, uUseTexLoc = uFxUseTex, texId = texDecals)
+        }
+
+        // --- Pass A1: Untextured tactical ground overlays (prop AO shadows, flashlight cone, blood, telegraphs) ---
         fx.begin()
-        // Flashlight cone on the ground in front of operator
-        fx.coneXZ(px3, pz3, snapshot.pAimAngle, 3.8f, 0.14f, 1.4f, 0.045f, 1f, 0.95f, 0.72f, 0.24f, 0.0f)
+        // Soft ambient-occlusion shadow discs grounding jeeps, cargo covers & stations into the concrete
+        for (w in map.walls) {
+            if (!w.isCover || !camera.isVisibleSim(w.simX, w.simY, 220f)) continue
+            val rad = if (w.model == "bunker_vehicle") 1.52f * w.scaleX else 1.18f * w.scaleX
+            fx.discXZ(w.x3d + 0.10f, w.z3d - 0.06f, rad, 0.025f, 0.02f, 0.02f, 0.02f, 0.52f, 0.0f, 16)
+        }
+        for (i in 0 until snapshot.stationCount) {
+            val st = snapshot.stations[i]
+            if (!snapshot.unlockedZones[st.zoneId.coerceIn(0, 7)]) continue
+            if (!camera.isVisibleSim(st.x, st.y, 160f)) continue
+            fx.discXZ(st.x * s + 0.08f, st.y * s - 0.05f, 1.05f, 0.025f, 0.02f, 0.02f, 0.02f, 0.48f, 0.0f, 14)
+        }
 
-        // Blood stains
+        // Soft directional flashlight beam on the concrete floor (matches 2D tactical reference)
+        fx.coneXZ(px3, pz3, snapshot.pAimAngle, 4.8f, 0.12f, 1.70f, 0.036f, 0.98f, 0.91f, 0.68f, 0.21f, 0.0f)
+
         if (snapshot.blood) {
             for (i in 0 until snapshot.stainCount) {
                 val st = snapshot.stains[i]
                 if (!camera.isVisibleSim(st.x, st.y, 120f)) continue
-                val a = (0.58f * (1f - st.age / 25f)).coerceIn(0f, 0.58f)
-                fx.discXZ(st.x * s, st.y * s, st.size * s * 1.15f, 0.03f, 0.36f, 0.06f, 0.05f, a, a * 0.4f, 10)
+                val a = (0.56f * (1f - st.age / 25f)).coerceIn(0f, 0.56f)
+                fx.discXZ(st.x * s, st.y * s, st.size * s * 1.15f, 0.028f, 0.30f, 0.05f, 0.04f, a, a * 0.35f, 10)
             }
         }
 
-        // Brass shell casings
         if (snapshot.quality >= 2) {
             for (i in 0 until snapshot.casingCount) {
                 val c = snapshot.casings[i]
@@ -622,11 +733,10 @@ internal class WorldGlRenderer(
                 val d = min(42f, c.age * 195f)
                 val cx = (c.x - sin(c.angle) * d) * s
                 val cz = (c.y + cos(c.angle) * d) * s
-                fx.quadXZ(cx, cz, 0.05f, 0.025f, 0.04f, 0.85f, 0.70f, 0.38f, 0.88f)
+                fx.quadXZ(cx, cz, 0.042f, 0.020f, 0.035f, 0.82f, 0.68f, 0.34f, 0.85f)
             }
         }
 
-        // Laser trap floor zone tint
         for (i in 0 until snapshot.stationCount) {
             val st = snapshot.stations[i]
             if (st.kind != InteractableKind.LASER_TRAP) continue
@@ -637,171 +747,213 @@ internal class WorldGlRenderer(
             val hd = st.trapH * 0.5f * s
             if (st.activeTimer > 0f) {
                 val pulse = 0.22f + 0.14f * sin(snapshot.uiTime * 22f)
-                fx.quadXZ(cx, cz, hw, hd, 0.05f, 0f, 0.92f, 1f, pulse)
+                fx.quadXZ(cx, cz, hw, hd, 0.048f, 0f, 0.90f, 1f, pulse)
             } else {
-                fx.quadXZ(cx, cz, hw, hd, 0.04f, 0f, 0.7f, 0.88f, 0.08f)
+                fx.quadXZ(cx, cz, hw, hd, 0.040f, 0f, 0.65f, 0.82f, 0.07f)
             }
         }
 
-        // Hazards (toxic spills / slam warnings)
         for (i in 0 until snapshot.hazardCount) {
             val h = snapshot.hazards[i]
             val r = h.radius * s
-            val a = if (h.warning) 0.20f + 0.12f * sin(snapshot.uiTime * 15f) else 0.44f
-            if (h.toxic) fx.discXZ(h.x * s, h.y * s, r, 0.055f, 0.65f, 0.90f, 0.25f, a, a * 0.6f, 18)
-            else fx.discXZ(h.x * s, h.y * s, r, 0.055f, 1f, 0.30f, 0.12f, a, a * 0.5f, 18)
-            fx.ringXZ(h.x * s, h.y * s, r * 0.92f, r, 0.065f, if (h.toxic) 0.7f else 1f, if (h.toxic) 0.95f else 0.32f, 0.2f, 0.82f, 20)
+            val a = if (h.warning) 0.18f + 0.12f * sin(snapshot.uiTime * 15f) else 0.38f
+            if (h.toxic) fx.discXZ(h.x * s, h.y * s, r, 0.050f, 0.55f, 0.82f, 0.22f, a, a * 0.45f, 18)
+            else fx.discXZ(h.x * s, h.y * s, r, 0.050f, 0.95f, 0.28f, 0.12f, a, a * 0.45f, 18)
+            fx.ringXZ(h.x * s, h.y * s, r * 0.93f, r, 0.060f, if (h.toxic) 0.68f else 0.98f, if (h.toxic) 0.92f else 0.32f, 0.18f, 0.82f, 20)
         }
 
-        // Enemy telegraphs (charger red lane & phantom/brute charge aura)
+        // Enemy telegraphs (CHARGER red lane, ORBITER riot-shield bash cone, PHANTOM/BRUTE ring)
         for (i in 0 until snapshot.enemyCount) {
             val e = snapshot.enemies[i]
             if (e.isTelegraphing) {
                 val r = e.radius * s
-                fx.rotQuadXZ(e.x * s, e.y * s, e.facing, r, r + 3.75f, r * 0.62f, 0.06f, 0.95f, 0.20f, 0.12f, 0.44f)
+                if (e.type == EnemyType.ORBITER) {
+                    fx.coneXZ(e.x * s, e.y * s, e.facing, 2.85f, r * 0.7f, r * 1.85f, 0.062f, 0.98f, 0.58f, 0.16f, 0.46f, 0.12f)
+                } else {
+                    fx.rotQuadXZ(e.x * s, e.y * s, e.facing, r, r + 3.65f, r * 0.60f, 0.060f, 0.95f, 0.20f, 0.12f, 0.44f)
+                }
             }
             if ((e.type == EnemyType.PHANTOM || e.type == EnemyType.BRUTE) && e.aiTimer < 0.45f) {
-                fx.ringXZ(e.x * s, e.y * s, e.radius * s * 1.15f, e.radius * s * 1.55f, 0.07f, 1f, 0.68f, 0.18f, 0.55f, 14)
+                fx.ringXZ(e.x * s, e.y * s, e.radius * s * 1.12f, e.radius * s * 1.48f, 0.065f, 1f, 0.64f, 0.18f, 0.52f, 14)
             }
         }
 
-        // Mine blast radius indicators
         for (i in 0 until snapshot.mineCount) {
             val m = snapshot.mines[i]
             if (!camera.isVisibleSim(m.x, m.y, 160f)) continue
             val r = m.blastRadius * s
-            val a = if (m.armed) 0.28f + 0.18f * sin(snapshot.uiTime * 14f) else 0.16f
-            fx.ringXZ(m.x * s, m.y * s, r * 0.94f, r, 0.055f, 1f, if (m.armed) 0.30f else 0.80f, 0.15f, a, 16)
+            val a = if (m.armed) 0.28f + 0.18f * sin(snapshot.uiTime * 14f) else 0.15f
+            fx.ringXZ(m.x * s, m.y * s, r * 0.94f, r, 0.052f, 1f, if (m.armed) 0.28f else 0.78f, 0.14f, a, 16)
         }
 
-        // Grenade landing zones
+        // Grenade danger boundary rings (crisp without covering the screen)
         for (i in 0 until snapshot.grenadeCount) {
             val g = snapshot.grenades[i]
             val r = g.radius * s
-            val gr = if (g.aiming) 1f else 1f
-            val gg = if (g.aiming) 0.82f else 0.38f
-            val gb = if (g.aiming) 0.42f else 0.18f
-            fx.ringXZ(g.x * s, g.y * s, r * 0.93f, r, 0.07f, gr, gg, gb, 0.78f, 22)
+            val gg = if (g.aiming) 0.80f else 0.34f
+            val gb = if (g.aiming) 0.38f else 0.16f
+            fx.ringXZ(g.x * s, g.y * s, r * 0.94f, r, 0.065f, 1f, gg, gb, 0.76f, 22)
             if (g.aiming) {
-                fx.beam3D(g.ox * s, 0.95f, g.oy * s, g.x * s, 0.15f, g.y * s, 0.045f, gr, gg, gb, 0.65f, 0.65f)
+                fx.beam3D(g.ox * s, 0.80f, g.oy * s, g.x * s, 0.15f, g.y * s, 0.032f, 1f, gg, gb, 0.52f, 0.52f)
             }
         }
 
-        // Training destination ring on floor
         if (snapshot.hasTrainingMark) {
             val pulse = 0.92f + 0.14f * sin(snapshot.uiTime * 6f)
-            fx.ringXZ(snapshot.trainX * s, snapshot.trainY * s, 0.68f * pulse, 0.85f * pulse, 0.08f, 1f, 0.78f, 0.36f, 0.85f, 22)
+            fx.ringXZ(snapshot.trainX * s, snapshot.trainY * s, 0.65f * pulse, 0.82f * pulse, 0.075f, 1f, 0.78f, 0.34f, 0.85f, 22)
         }
 
-        fx.flush(additive = false)
+        fx.flush(additive = false, uUseTexLoc = uFxUseTex, texId = 0)
 
-        // --- Pass B: Additive glow beams, bullets, muzzle flash, lightning, portals, particles ---
+        // --- Pass A2: Alpha-blended textured CC0 smoke, dust, scorch & impact puffs ---
         fx.begin()
-        // Spawn portals
+        // Subtle gunsmoke puff right at muzzle when firing
+        if (snapshot.pMuzzle > 0.008f) {
+            val k = (snapshot.pMuzzle / 0.055f).coerceIn(0f, 1f)
+            val mx = muzzlePos[0] + cos(snapshot.pAimAngle) * (0.28f * (1f - k))
+            val mz = muzzlePos[2] + sin(snapshot.pAimAngle) * (0.28f * (1f - k))
+            fx.billboard3D(mx, muzzlePos[1] + 0.08f, mz, 0.22f + 0.18f * (1f - k), 0.22f + 0.18f * (1f - k),
+                FxBatch3D.TILE_SMOKE_2, 4, 4, camera, 0.68f, 0.66f, 0.62f, 0.34f * k, snapshot.uiTime * 3f)
+        }
+        // Soft textured smoke & debris puffs from explosions / ghosts / ring bursts
+        for (i in 0 until snapshot.particleCount) {
+            val p = snapshot.particles[i]
+            val u = p.lifeRatio
+            when (p.kind) {
+                ParticleKind.GHOST -> {
+                    val sz = (p.size * s * 1.15f).coerceIn(0.18f, 0.85f)
+                    fx.billboard3D(p.x * s, 0.55f + (1f - u) * 0.45f, p.y * s, sz, sz,
+                        FxBatch3D.TILE_SMOKE_1 + (i % 3), 4, 4, camera, 0.52f, 0.50f, 0.46f, u * 0.42f, p.angle)
+                }
+                ParticleKind.RING -> {
+                    // Ground scorch & rising dark smoke on large blasts (grenades / explosions)
+                    val rad = (p.size + (p.endSize - p.size) * (1f - u)) * s
+                    if (rad > 0.7f) {
+                        val smokeR = (rad * 0.58f).coerceAtMost(1.35f)
+                        fx.billboard3D(p.x * s, 0.45f + (1f - u) * 0.75f, p.y * s, smokeR, smokeR,
+                            FxBatch3D.TILE_SMOKE_2, 4, 4, camera, 0.28f, 0.26f, 0.24f, u * 0.48f, i * 0.7f)
+                    }
+                }
+                ParticleKind.SHARD -> {
+                    val sz = (p.size * (0.5f + 0.5f * u) * s * 1.3f).coerceIn(0.08f, 0.38f)
+                    fx.billboard3D(p.x * s, 0.65f, p.y * s, sz, sz,
+                        FxBatch3D.TILE_DIRT, 4, 4, camera, 0.65f, 0.58f, 0.48f, u * 0.72f, p.angle)
+                }
+                else -> Unit
+            }
+        }
+        fx.flush(additive = false, uUseTexLoc = uFxUseTex, texId = texVfx)
+
+        // --- Pass B: Additive textured CC0 combat VFX (muzzle flashes, tracers, fire, sparks, rings) ---
+        fx.begin()
+
+        // Spawn portals (textured ring + ember core)
         for (i in 0 until snapshot.portalCount) {
             val pt = snapshot.portals[i]
             if (!camera.isVisibleSim(pt.x, pt.y, 120f)) continue
-            val pulse = 0.55f + 0.45f * sin(pt.timer * 22f)
-            fx.discXZ(pt.x * s, pt.y * s, 0.72f, 0.07f, 1f, 0.24f, 0.10f, 0.62f * pulse, 0f, 14)
-            fx.ringXZ(pt.x * s, pt.y * s, 0.48f, 0.64f, 0.08f, 1f, 0.30f, 0.14f, 0.8f * pulse, 14)
+            val pulse = 0.55f + 0.45f * sin(pt.timer * 20f)
+            fx.groundSpriteXZ(pt.x * s, pt.y * s, 0.72f, 0.72f, 0.065f, pt.timer * 2f,
+                FxBatch3D.TILE_RING, 4, 4, 0.96f, 0.28f, 0.12f, 0.65f * pulse)
+            fx.billboard3D(pt.x * s, 0.35f, pt.y * s, 0.42f, 0.42f,
+                FxBatch3D.TILE_SCORCH, 4, 4, camera, 0.95f, 0.32f, 0.14f, 0.52f * pulse, pt.timer * 3f)
         }
 
-        // Subtle glowing beacon columns on key stations
+        // Restrained station active accents (no giant solid vertical blocks)
         for (i in 0 until snapshot.stationCount) {
             val st = snapshot.stations[i]
             if (!snapshot.unlockedZones[st.zoneId.coerceIn(0, 7)]) continue
             if (!camera.isVisibleSim(st.x, st.y, 160f)) continue
-            if (st.kind == InteractableKind.MYSTERY_BOX && st.boxPhase != BoxPhase.IDLE) {
-                fx.beamColumn(st.x * s, st.y * s, 0.8f, 6.2f, 0.28f, 1f, 0.76f, 0.28f, 0.32f, 0f)
-            } else if (st.kind == InteractableKind.PACK_A_PUNCH && snapshot.powerOn) {
-                fx.beamColumn(st.x * s, st.y * s, 0.6f, 3.8f, 0.22f, 0.74f, 0.26f, 1f, 0.20f, 0f)
-            } else if (st.kind == InteractableKind.BRAZIER) {
-                val p = 0.85f + 0.2f * sin(snapshot.uiTime * 8f + i)
-                fx.diamond3D(st.x * s, 1.35f, st.y * s, 0.24f * p, 1f, 0.56f, 0.14f, 0.48f)
-            } else if (st.kind == InteractableKind.TELEPORTER && snapshot.powerOn) {
-                fx.ringXZ(st.x * s, st.y * s, 0.82f, 0.94f, 0.30f, 0.2f, 1f, 0.82f, 0.62f, 18)
+            when {
+                st.kind == InteractableKind.BRAZIER -> {
+                    val p = 0.85f + 0.2f * sin(snapshot.uiTime * 8f + i)
+                    fx.billboard3D(st.x * s, 1.28f, st.y * s, 0.34f * p, 0.42f * p,
+                        FxBatch3D.TILE_FIRE_1, 4, 4, camera, 1f, 0.58f, 0.16f, 0.72f, sin(snapshot.uiTime * 4f) * 0.2f)
+                }
+                st.kind == InteractableKind.TELEPORTER && snapshot.powerOn -> {
+                    fx.groundSpriteXZ(st.x * s, st.y * s, 0.92f, 0.92f, 0.26f, snapshot.uiTime,
+                        FxBatch3D.TILE_RING, 4, 4, 0.22f, 0.95f, 0.82f, 0.55f)
+                }
+                st.kind == InteractableKind.MYSTERY_BOX && st.boxPhase != BoxPhase.IDLE -> {
+                    fx.billboard3D(st.x * s, 1.35f, st.y * s, 0.65f, 0.65f,
+                        FxBatch3D.TILE_FLARE, 4, 4, camera, 1f, 0.78f, 0.32f, 0.55f, snapshot.uiTime)
+                }
+                st.kind == InteractableKind.PACK_A_PUNCH && snapshot.powerOn -> {
+                    fx.billboard3D(st.x * s, 1.05f, st.y * s, 0.45f, 0.45f,
+                        FxBatch3D.TILE_FLARE, 4, 4, camera, 0.72f, 0.28f, 1f, 0.42f, 0f)
+                }
             }
         }
 
-        // Tactical aim laser beam for crisp twin-stick aiming in 3D perspective
-        val aimDx = cos(snapshot.pAimAngle)
-        val aimDz = sin(snapshot.pAimAngle)
-        val laserAlpha = if (snapshot.pFiring) 0.42f else 0.22f
-        val lr = when {
-            snapshot.pInstaKill -> 1.0f
-            snapshot.pOverdrive -> 0.35f
-            snapshot.mapId == MapId.HYPERION_LABYRINTH -> 0.36f
-            else -> 1.0f
-        }
-        val lg = when {
-            snapshot.pInstaKill -> 0.28f
-            snapshot.pOverdrive -> 0.95f
-            snapshot.mapId == MapId.HYPERION_LABYRINTH -> 0.90f
-            snapshot.mapId == MapId.VECTOR_CATACOMBS -> 0.62f
-            else -> 0.78f
-        }
-        val lb = when {
-            snapshot.pInstaKill -> 0.22f
-            snapshot.pOverdrive -> 1.0f
-            snapshot.mapId == MapId.HYPERION_LABYRINTH -> 1.0f
-            snapshot.mapId == MapId.VECTOR_CATACOMBS -> 0.28f
-            else -> 0.42f
-        }
-        fx.beam3D(
-            px3 + aimDx * 0.7f, 1.32f, pz3 + aimDz * 0.7f,
-            px3 + aimDx * 5.7f, 1.32f, pz3 + aimDz * 5.7f,
-            0.025f, lr, lg, lb, laserAlpha, laserAlpha * 0.18f
-        )
-
-        // Player muzzle flash
-        if (snapshot.pMuzzle > 0f) {
-            val kick = snapshot.pMuzzle / 0.055f
-            val mx = px3 + aimDx * 1.15f
-            val mz = pz3 + aimDz * 1.15f
-            fx.diamond3D(mx, 1.38f, mz, 0.28f + 0.22f * kick, 1f, 0.82f, 0.38f, 0.88f * kick)
+        // Brief, warm, textured CC0 muzzle flash anchored strictly at animated weapon barrel tip
+        if (snapshot.pMuzzle > 0f && !snapshot.pNeedsKnife) {
+            val kick = (snapshot.pMuzzle / 0.055f).coerceIn(0f, 1f)
+            val tile = FxBatch3D.TILE_MUZZLE_1 + ((snapshot.uiTime * 40f).toInt() and 1)
+            val len = 0.48f + 0.34f * kick
+            val hw = 0.20f + 0.12f * kick
+            fx.muzzleFlash3D(
+                muzzlePos[0], muzzlePos[1], muzzlePos[2],
+                snapshot.pAimAngle, len, hw, tile,
+                1.0f, 0.82f, 0.44f, 0.92f * kick
+            )
+            // Tight hot core flare at barrel mouth
+            fx.billboard3D(muzzlePos[0], muzzlePos[1], muzzlePos[2], 0.16f * kick, 0.16f * kick,
+                FxBatch3D.TILE_FLARE, 4, 4, camera, 1f, 0.94f, 0.74f, 0.85f * kick)
         }
 
-        // Player projectiles
+        // Player projectiles: short, crisp textured tracers (NO permanent beams on conventional weapons)
+        val shotY = muzzlePos[1].coerceIn(0.85f, 1.18f)
         for (i in 0 until snapshot.pBulletCount) {
             val b = snapshot.pBullets[i]
             val r = FxBatch3D.red(b.color); val g = FxBatch3D.green(b.color); val bl = FxBatch3D.blue(b.color)
             if (b.isWonder && b.isExplosive) {
-                fx.diamond3D(b.x * s, 1.25f, b.y * s, b.radius * s * 1.55f, r, g, bl, 0.95f)
+                val sz = (b.radius * s * 2.2f).coerceIn(0.18f, 0.48f)
+                fx.billboard3D(b.x * s, shotY, b.y * s, sz, sz, FxBatch3D.TILE_FIRE_2, 4, 4, camera, r, g, bl, 0.95f, snapshot.uiTime * 9f)
+                fx.billboard3D(b.x * s, shotY, b.y * s, sz * 0.65f, sz * 0.65f, FxBatch3D.TILE_FLARE, 4, 4, camera, 1f, 0.95f, 0.85f, 0.90f)
             } else {
-                val w = (b.radius * s * 0.65f).coerceIn(0.055f, 0.16f)
-                fx.beam3D(b.px * s, 1.28f, b.py * s, b.x * s, 1.28f, b.y * s, w * 1.5f, r, g, bl, 0.32f, 0.90f)
-                fx.beam3D(b.px * s, 1.28f, b.py * s, b.x * s, 1.28f, b.y * s, w * 0.55f, 1f, 1f, 0.95f, 0.5f, 1f)
+                // Limit tracer tail length to stay crisp and ballistic
+                val x1 = b.x * s; val z1 = b.y * s
+                var dx = (b.x - b.px) * s; var dz = (b.y - b.py) * s
+                val len = hypot(dx, dz)
+                val maxTail = if (b.isWonder) 1.35f else 0.72f
+                if (len > maxTail) {
+                    val f = maxTail / len
+                    dx *= f; dz *= f
+                }
+                val w = if (b.isWonder) 0.11f else 0.068f
+                fx.texturedBeam3D(x1 - dx, shotY, z1 - dz, x1, shotY, z1, w, FxBatch3D.TILE_TRACE, r, g, bl, 0.18f, 0.92f)
+                fx.billboard3D(x1, shotY, z1, w * 1.15f, w * 1.15f, FxBatch3D.TILE_FLARE, 4, 4, camera, 1f, 0.94f, 0.78f, 0.75f)
             }
         }
 
-        // Enemy projectiles
+        // Enemy special projectiles (textured ember/acid flares — no geometric diamonds)
         for (i in 0 until snapshot.eBulletCount) {
             val b = snapshot.eBullets[i]
             val r = FxBatch3D.red(b.color); val g = FxBatch3D.green(b.color); val bl = FxBatch3D.blue(b.color)
-            fx.diamond3D(b.x * s, 1.18f, b.y * s, (b.radius * s * 1.45f).coerceAtLeast(0.14f), r, g, bl, 0.92f)
+            val sz = (b.radius * s * 2.4f).coerceIn(0.20f, 0.46f)
+            fx.billboard3D(b.x * s, 0.95f, b.y * s, sz, sz, FxBatch3D.TILE_FIRE_2, 4, 4, camera, r, g, bl, 0.90f, snapshot.uiTime * 8f + i)
+            fx.billboard3D(b.x * s, 0.95f, b.y * s, sz * 0.58f, sz * 0.58f, FxBatch3D.TILE_FLARE, 4, 4, camera, 1f, 0.92f, 0.80f, 0.85f)
         }
 
-        // Particles (sparks, rings, shards, lightning, ghosts)
+        // Textured combat particles (sparks, fire bursts, shockwave rings, lightning arcs)
         for (i in 0 until snapshot.particleCount) {
             val p = snapshot.particles[i]
             val u = p.lifeRatio
             val cr = FxBatch3D.red(p.color); val cg = FxBatch3D.green(p.color); val cb = FxBatch3D.blue(p.color)
             when (p.kind) {
                 ParticleKind.SPARK -> {
-                    val sz = (p.size * u * s * 1.45f).coerceAtLeast(0.04f)
-                    fx.diamond3D(p.x * s, 0.85f, p.y * s, sz, cr, cg, cb, u * 0.85f)
+                    val sz = (p.size * (0.45f + 0.55f * u) * s * 2.1f).coerceIn(0.07f, 0.34f)
+                    val tile = if ((i and 1) == 0) FxBatch3D.TILE_SCORCH else FxBatch3D.TILE_FLARE
+                    fx.billboard3D(p.x * s, 0.72f, p.y * s, sz, sz, tile, 4, 4, camera, cr, cg, cb, u * 0.88f, p.angle)
                 }
                 ParticleKind.RING -> {
                     val rad = (p.size + (p.endSize - p.size) * (1f - u)) * s
-                    fx.ringXZ(p.x * s, p.y * s, max(0.05f, rad - 0.16f), rad, 0.12f, cr, cg, cb, u * 0.85f, 20)
-                }
-                ParticleKind.SHARD -> {
-                    val sz = p.size * (0.4f + 0.6f * u) * s * 1.5f
-                    val dx = cos(p.angle) * sz; val dz = sin(p.angle) * sz
-                    fx.beam3D(p.x * s - dx, 0.9f, p.y * s - dz, p.x * s + dx, 0.9f, p.y * s + dz, 0.045f, cr, cg, cb, u)
-                }
-                ParticleKind.GHOST -> {
-                    fx.discXZ(p.x * s, p.y * s, p.size * s * 1.1f, 0.25f, cr, cg, cb, u * 0.35f, 0f, 10)
+                    fx.groundSpriteXZ(p.x * s, p.y * s, rad, rad, 0.08f, p.angle,
+                        FxBatch3D.TILE_RING, 4, 4, cr, cg, cb, u * 0.78f)
+                    if (rad > 0.65f && u > 0.35f) {
+                        val fireR = (rad * 0.52f).coerceAtMost(1.15f)
+                        fx.billboard3D(p.x * s, 0.55f, p.y * s, fireR, fireR,
+                            FxBatch3D.TILE_FIRE_1 + (i and 1), 4, 4, camera, 1f, 0.62f, 0.22f, (u - 0.35f) * 1.15f, i * 1.1f)
+                    }
                 }
                 ParticleKind.LIGHTNING -> {
                     val x0 = p.x * s; val z0 = p.y * s
@@ -810,43 +962,116 @@ internal class WorldGlRenderer(
                     val len = max(0.01f, hypot(dx, dz))
                     val nx = -dz / len; val nz = dx / len
                     var px = x0; var pz = z0
-                    for (seg in 1..4) {
-                        val f = seg / 4f
-                        val j = if (seg == 4) 0f else (rng.nextFloat() * 2f - 1f) * 0.26f
+                    for (seg in 1..3) {
+                        val f = seg / 3f
+                        val j = if (seg == 3) 0f else (rng.nextFloat() * 2f - 1f) * 0.22f
                         val tx = x0 + dx * f + nx * j
                         val tz = z0 + dz * f + nz * j
-                        fx.beam3D(px, 1.15f, pz, tx, 1.15f, tz, 0.06f * u + 0.02f, cr, cg, cb, u, u)
+                        fx.texturedBeam3D(px, 0.95f, pz, tx, 0.95f, tz, 0.11f * u + 0.03f,
+                            FxBatch3D.TILE_SPARK_1 + (seg and 1), cr, cg, cb, u, u)
                         px = tx; pz = tz
                     }
                 }
+                else -> Unit
             }
         }
 
-        fx.flush(additive = true)
+        fx.flush(additive = true, uUseTexLoc = uFxUseTex, texId = texVfx)
     }
 
     companion object {
         const val MESH_VERT_SHADER = """
             uniform mat4 uModel, uCamera;
-            uniform mediump float uTheme, uPower;
             attribute vec3 position, normal, color;
-            varying mediump vec3 vLit, vPos, vRawColor;
-            varying mediump vec2 vNdc;
+            attribute vec2 texcoord;
+            varying mediump vec3 vPos, vNormal, vRawColor;
+            varying mediump vec2 vUv, vNdc;
             void main() {
                 vec4 p = uModel * vec4(position, 1.0);
                 vPos = p.xyz;
                 vec4 clip = uCamera * p;
                 gl_Position = clip;
                 vNdc = clip.xy / max(clip.w, 0.001);
+                vNormal = normalize(mat3(uModel) * normal);
                 vRawColor = color;
-                vec3 n = normalize(mat3(uModel) * normal);
+                vUv = texcoord;
+            }
+        """
+
+        const val MESH_FRAG_SHADER = """
+            precision mediump float;
+            varying vec3 vPos, vNormal, vRawColor;
+            varying vec2 vUv, vNdc;
+            uniform mediump float uTheme, uPower, uHellhound;
+            uniform float uFlash, uStun, uBurn, uDarken, uAlpha, uCutaway, uEmissive;
+            uniform float uTexMix, uNormStr;
+            uniform vec2 uPlayerPos, uPlayerAim, uFogCenter;
+            uniform vec3 uEyePos;
+            uniform vec4 uTint;
+            uniform sampler2D uAlbedoTex, uNormalTex;
+            uniform vec3 uLights[4];
+            uniform vec3 uLightCols[4];
+            uniform vec2 uShadows[12];
+            uniform int uShadowCount;
+
+            void main() {
+                if (uCutaway > 0.5 && vPos.y > 0.55) {
+                    if (vPos.z > uPlayerPos.y + 0.40 && vPos.z < uPlayerPos.y + 3.2 && abs(vPos.x - uPlayerPos.x) < 1.85) {
+                        float checker = mod(floor(gl_FragCoord.x * 0.5) + floor(gl_FragCoord.y * 0.5), 2.0);
+                        if (checker < 0.5) discard;
+                    }
+                }
+
+                // Material albedo: linearize texture sample and multiply with vertex color
+                vec3 baseCol = vRawColor;
+                vec3 n = normalize(vNormal);
+                if (uTexMix > 0.01) {
+                    vec3 texS = texture2D(uAlbedoTex, vUv).rgb;
+                    vec3 texLin = texS * texS;
+                    // Normalize around gritty military mid-dark concrete/metal without crushing silhouettes
+                    vec3 modulated = vRawColor * (texLin * 1.72);
+                    baseCol = mix(vRawColor, modulated, uTexMix);
+
+                    if (uNormStr > 0.01) {
+                        vec3 mapN = texture2D(uNormalTex, vUv).rgb * 2.0 - 1.0;
+                        vec3 tAxis;
+                        vec3 bAxis;
+                        if (abs(n.y) > 0.70) {
+                            tAxis = vec3(1.0, 0.0, 0.0);
+                            bAxis = vec3(0.0, 0.0, 1.0);
+                        } else if (abs(n.x) > 0.70) {
+                            tAxis = vec3(0.0, 0.0, 1.0);
+                            bAxis = vec3(0.0, 1.0, 0.0);
+                        } else {
+                            tAxis = vec3(1.0, 0.0, 0.0);
+                            bAxis = vec3(0.0, 1.0, 0.0);
+                        }
+                        n = normalize(n + (tAxis * mapN.x + bAxis * mapN.y) * uNormStr);
+                    }
+                }
+
+                vec3 viewDir = normalize(uEyePos - vPos);
+                vec3 c;
                 if (uTheme < 0.5) {
-                    // Búnker 17: warm industrial concrete + cool steel rim
-                    float key = max(dot(n, normalize(vec3(-0.55, 1.0, 0.42))), 0.0);
-                    float rim = max(dot(n, normalize(vec3(0.45, 0.62, -0.92))), 0.0);
-                    vec3 amb = mix(vec3(0.24, 0.23, 0.25), vec3(0.32, 0.34, 0.36), uPower);
-                    vec3 keyC = mix(vec3(0.68, 0.58, 0.46), vec3(0.92, 0.85, 0.72), uPower);
-                    vLit = color * (amb + key * keyC + rim * vec3(0.30, 0.36, 0.44));
+                    // Búnker 17: contrasted post-apocalyptic military lighting + cool rim + subtle roughness specular
+                    vec3 keyDir = normalize(vec3(-0.52, 0.80, 0.36));
+                    vec3 rimDir = normalize(vec3(0.54, 0.52, -0.82));
+                    float key = max(dot(n, keyDir), 0.0);
+                    float rim = max(dot(n, rimDir), 0.0);
+                    vec3 halfV = normalize(keyDir + viewDir);
+                    float spec = pow(max(dot(n, halfV), 0.0), 20.0) * 0.16 * (0.35 + 0.65 * uTexMix);
+                    vec3 amb = mix(vec3(0.11, 0.115, 0.12), vec3(0.155, 0.16, 0.155), uPower);
+                    vec3 keyC = mix(vec3(0.72, 0.65, 0.54), vec3(0.90, 0.84, 0.72), uPower);
+                    c = baseCol * (amb + key * keyC + rim * vec3(0.18, 0.23, 0.28)) + vec3(spec) * keyC;
+
+                    // Warm directional operator flashlight spotlight illuminating concrete & nearby hostiles
+                    vec2 toFrag = vPos.xz - uPlayerPos;
+                    float fDist = length(toFrag);
+                    vec2 fDir = toFrag / max(fDist, 0.001);
+                    float cone = smoothstep(0.66, 0.94, dot(fDir, uPlayerAim));
+                    float fAtt = max(0.0, 1.0 - fDist * 0.17);
+                    float fNdl = max(dot(n, normalize(vec3(-fDir.x, 0.62, -fDir.y))), 0.28);
+                    c += baseCol * vec3(0.66, 0.56, 0.36) * cone * (fAtt * fAtt) * fNdl;
                 } else if (uTheme < 1.5) {
                     // Complejo Hélix: clinical cool blue/cyan + dark bounce
                     float key = max(dot(n, normalize(vec3(-0.52, 1.0, 0.42))), 0.0);
@@ -854,60 +1079,36 @@ internal class WorldGlRenderer(
                     float bounce = max(dot(n, vec3(0.0, -1.0, 0.0)), 0.0);
                     vec3 amb = mix(vec3(0.16, 0.23, 0.30), vec3(0.22, 0.30, 0.38), uPower);
                     vec3 keyC = mix(vec3(0.58, 0.74, 0.88), vec3(0.78, 0.92, 1.0), uPower);
-                    vLit = color * (amb + key * keyC + rim * vec3(0.22, 0.58, 0.82) + bounce * vec3(0.07, 0.16, 0.22));
+                    c = baseCol * (amb + key * keyC + rim * vec3(0.22, 0.58, 0.82) + bounce * vec3(0.07, 0.16, 0.22));
                 } else {
                     // Osario: warm torchlight key + cold moonlight rim
                     float key = max(dot(n, normalize(vec3(-0.48, 0.96, 0.48))), 0.0);
                     float rim = max(dot(n, normalize(vec3(0.50, 0.58, -0.92))), 0.0);
                     vec3 amb = mix(vec3(0.22, 0.18, 0.17), vec3(0.28, 0.24, 0.22), uPower);
                     vec3 keyC = mix(vec3(0.86, 0.62, 0.38), vec3(0.96, 0.76, 0.50), uPower);
-                    vLit = color * (amb + key * keyC + rim * vec3(0.26, 0.30, 0.42));
+                    c = baseCol * (amb + key * keyC + rim * vec3(0.26, 0.30, 0.42));
                 }
-            }
-        """
 
-        const val MESH_FRAG_SHADER = """
-            precision mediump float;
-            varying vec3 vLit, vPos, vRawColor;
-            varying vec2 vNdc;
-            uniform mediump float uTheme, uPower, uHellhound;
-            uniform float uFlash, uStun, uBurn, uDarken, uAlpha, uCutaway, uEmissive;
-            uniform vec2 uPlayerPos, uFogCenter;
-            uniform vec4 uTint;
-            uniform vec3 uLights[4];
-            uniform vec3 uLightCols[4];
-            uniform vec2 uShadows[12];
-            uniform int uShadowCount;
+                // Selective emissives for alarm red, focused display greens, PaP violet & cryo cyan
+                float cyanM = smoothstep(0.38, 0.68, vRawColor.b) * smoothstep(0.34, 0.64, vRawColor.g) * (1.0 - smoothstep(0.18, 0.44, vRawColor.r));
+                float redM = smoothstep(0.54, 0.84, vRawColor.r) * (1.0 - smoothstep(0.06, 0.22, vRawColor.g));
+                float greenM = smoothstep(0.48, 0.80, vRawColor.g) * (1.0 - smoothstep(0.18, 0.42, vRawColor.b));
+                float violetM = smoothstep(0.38, 0.70, vRawColor.b) * smoothstep(0.28, 0.60, vRawColor.r) * (1.0 - smoothstep(0.14, 0.32, vRawColor.g));
+                c += (vRawColor * cyanM * 0.28 + vec3(0.55, 0.08, 0.05) * redM + vRawColor * greenM * 0.26 + vec3(0.45, 0.14, 0.65) * violetM) * uEmissive;
 
-            void main() {
-                if (uCutaway > 0.5 && vPos.y > 0.42) {
-                    if (vPos.z > uPlayerPos.y + 0.35 && vPos.z < uPlayerPos.y + 4.4 && abs(vPos.x - uPlayerPos.x) < 2.15) {
-                        float checker = mod(floor(gl_FragCoord.x * 0.5) + floor(gl_FragCoord.y * 0.5), 2.0);
-                        if (checker < 0.5) discard;
-                    }
-                }
-                vec3 c = vLit;
-                // Auto-emissive glow for vivid cyan, alarm red, amber flame, toxic green & PaP violet
-                float cyanM = smoothstep(0.32, 0.62, vRawColor.b) * smoothstep(0.28, 0.58, vRawColor.g) * (1.0 - smoothstep(0.20, 0.52, vRawColor.r));
-                float redM = smoothstep(0.50, 0.80, vRawColor.r) * (1.0 - smoothstep(0.06, 0.24, vRawColor.g));
-                float greenM = smoothstep(0.45, 0.78, vRawColor.g) * (1.0 - smoothstep(0.18, 0.45, vRawColor.b));
-                float violetM = smoothstep(0.35, 0.68, vRawColor.b) * smoothstep(0.26, 0.58, vRawColor.r) * (1.0 - smoothstep(0.14, 0.35, vRawColor.g));
-                float amberM = smoothstep(0.58, 0.88, vRawColor.r) * smoothstep(0.24, 0.55, vRawColor.g) * (1.0 - smoothstep(0.12, 0.28, vRawColor.b));
-                c += (vRawColor * cyanM * 0.34 + vec3(0.52, 0.08, 0.05) * redM + vRawColor * greenM * 0.32 + vec3(0.48, 0.14, 0.68) * violetM + vec3(0.30, 0.16, 0.02) * amberM) * uEmissive;
-
-                // 4 dynamic point lights
+                // 4 dynamic point lights (restrained intensity so textures stay crisp)
                 for (int i = 0; i < 4; i++) {
                     float d = distance(vPos, uLights[i]);
-                    float att = max(0.0, 1.0 - d * 0.24);
-                    c += uLightCols[i] * (att * att) * 0.40;
+                    float att = max(0.0, 1.0 - d * 0.25);
+                    c += uLightCols[i] * (att * att) * 0.32;
                 }
 
-                // Actor contact shadows on floor
+                // Soft grounded contact shadows on floor
                 if (vPos.y < 0.08) {
                     for (int i = 0; i < 12; i++) {
                         if (i >= uShadowCount) break;
-                        vec2 sv = vPos.xz - uShadows[i] - vec2(0.12, -0.05);
-                        c *= 0.42 + 0.58 * smoothstep(0.02, 0.58, dot(sv, sv));
+                        vec2 sv = vPos.xz - uShadows[i] - vec2(0.10, -0.06);
+                        c *= 0.44 + 0.56 * smoothstep(0.02, 0.42, dot(sv, sv));
                     }
                 }
 
@@ -916,15 +1117,15 @@ internal class WorldGlRenderer(
                 if (uStun > 0.01) c = mix(c, vec3(0.35, 0.88, 1.0), uStun * 0.65);
                 if (uBurn > 0.01) c = mix(c, vec3(1.0, 0.36, 0.08), uBurn * 0.60);
 
-                // Subtle distance fog tuned per map theme + hellhound crimson mist
-                vec3 fogCol = vec3(0.024, 0.030, 0.040);
+                // Subtle localized atmospheric haze tuned per theme
+                vec3 fogCol = vec3(0.036, 0.038, 0.034);
                 if (uTheme > 0.5 && uTheme < 1.5) fogCol = vec3(0.016, 0.042, 0.068);
                 else if (uTheme >= 1.5) fogCol = vec3(0.042, 0.024, 0.020);
                 fogCol = mix(fogCol, vec3(0.22, 0.025, 0.018), uHellhound * 0.55);
-                float fog = smoothstep(8.5, 22.0, length(vPos.xz - uFogCenter));
-                c = mix(c, fogCol, fog * 0.42);
+                float fog = smoothstep(10.5, 25.0, length(vPos.xz - uFogCenter));
+                c = mix(c, fogCol, fog * 0.36);
 
-                float vig = 1.0 - 0.16 * clamp(dot(vNdc, vNdc), 0.0, 1.6);
+                float vig = 1.0 - 0.14 * clamp(dot(vNdc, vNdc), 0.0, 1.6);
                 c *= vig;
 
                 vec3 outCol = pow(max(c, vec3(0.0)), vec3(0.4545)) + uFlash * vec3(0.82, 0.24, 0.12);
@@ -935,19 +1136,30 @@ internal class WorldGlRenderer(
         const val FX_VERT_SHADER = """
             uniform mat4 uCamera;
             attribute vec3 position;
+            attribute vec2 texcoord;
             attribute vec4 color;
+            varying mediump vec2 vUv;
             varying mediump vec4 vColor;
             void main() {
                 gl_Position = uCamera * vec4(position, 1.0);
+                vUv = texcoord;
                 vColor = color;
             }
         """
 
         const val FX_FRAG_SHADER = """
             precision mediump float;
+            varying vec2 vUv;
             varying vec4 vColor;
+            uniform sampler2D uFxTex;
+            uniform float uUseTex;
             void main() {
-                gl_FragColor = vColor;
+                vec4 col = vColor;
+                if (uUseTex > 0.5) {
+                    col *= texture2D(uFxTex, vUv);
+                }
+                if (col.a < 0.01) discard;
+                gl_FragColor = col;
             }
         """
     }

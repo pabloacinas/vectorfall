@@ -113,95 +113,97 @@ class GameRenderer(context: android.content.Context) {
     private fun layoutUiRects() {
         val cx = screenW * 0.5f
         val cy = screenH * 0.5f
-        val btnW = (screenW * 0.27f).coerceIn(320f, 520f)
-        val btnH = (screenH * 0.105f).coerceIn(72f, 112f)
-        val gap = btnH * 0.28f
+        val btnW = (screenW * 0.28f).coerceIn(screenW * 0.24f, 500f)
+        val btnH = (screenH * 0.102f).coerceIn(screenH * 0.092f, 106f)
+        val gap = screenH * 0.028f
 
-        // Main menu buttons
-        menuPlayRect.set(cx - btnW * 0.5f, cy + btnH * 0.12f, cx + btnW * 0.5f, cy + btnH * 1.12f)
-        menuHowToRect.set(cx - btnW * 0.5f, menuPlayRect.bottom + gap, cx + btnW * 0.5f, menuPlayRect.bottom + gap + btnH)
-        menuSettingsRect.set(cx - btnW * 0.5f, menuHowToRect.bottom + gap, cx + btnW * 0.5f, menuHowToRect.bottom + gap + btnH)
+        // Main menu buttons (left-aligned over cinematic cover, 3 clean options; Lab 3D removed from player menu)
+        val menuCx = (screenW * 0.27f).coerceAtLeast(btnW * 0.5f + screenW * 0.04f)
+        val menuTop = screenH * 0.46f
+        menuPlayRect.set(menuCx - btnW * 0.5f, menuTop, menuCx + btnW * 0.5f, menuTop + btnH)
+        menuHowToRect.set(menuCx - btnW * 0.5f, menuPlayRect.bottom + gap, menuCx + btnW * 0.5f, menuPlayRect.bottom + gap + btnH)
+        menuSettingsRect.set(menuCx - btnW * 0.5f, menuHowToRect.bottom + gap, menuCx + btnW * 0.5f, menuHowToRect.bottom + gap + btnH)
+        menuLabRect.setEmpty()
+        menuHelixLabRect.setEmpty()
 
-        for (button in arrayOf(menuPlayRect, menuSettingsRect, menuHowToRect))
-            button.offset(-screenW * 0.23f, -screenH * 0.05f)
-        menuLabRect.set(menuHowToRect)
-        menuLabRect.offset(btnW * 1.08f, 0f)
-        menuHelixLabRect.set(menuSettingsRect)
-        menuHelixLabRect.offset(btnW * 1.08f, 0f)
+        // Shared back button safely tucked inside bottom band (87.5% .. 96.0% of screenH)
+        val backW = (screenW * 0.18f).coerceIn(screenW * 0.15f, 310f)
+        val backH = (screenH * 0.082f).coerceIn(screenH * 0.076f, 82f)
+        val backBottom = screenH * 0.962f
+        backBtnRect.set(cx - backW * 0.5f, backBottom - backH, cx + backW * 0.5f, backBottom)
 
-        // Shared back button
-        val backW = (screenW * 0.18f).coerceIn(220f, 320f)
-        val backH = (screenH * 0.082f).coerceIn(58f, 86f)
-        backBtnRect.set(cx - backW * 0.5f, screenH - backH - screenH * 0.045f, cx + backW * 0.5f, screenH - screenH * 0.045f)
-
-        // Map select cards (3 side-by-side)
-        val cardW = (screenW * 0.275f).coerceIn(270f, 490f)
-        val cardH = (screenH * 0.56f).coerceIn(330f, 580f)
-        val cardGap = screenW * 0.025f
+        // Map select cards (3 side-by-side) strictly above backBtnRect with clear safe margin
+        val cardGap = screenW * 0.022f
+        val cardW = ((screenW * 0.90f - cardGap * 2f) / 3f).coerceAtMost(480f)
+        val mapTop = screenH * 0.205f
+        val mapBottom = backBtnRect.top - screenH * 0.038f
+        val cardH = (mapBottom - mapTop).coerceAtLeast(screenH * 0.48f)
         val totalMapW = cardW * 3f + cardGap * 2f
         val mapStartX = cx - totalMapW * 0.5f
-        val mapTop = screenH * 0.22f
         for (i in 0 until 3) {
             val l = mapStartX + i * (cardW + cardGap)
             mapCardRects[i].set(l, mapTop, l + cardW, mapTop + cardH)
         }
 
         // Pause buttons
-        val pTop = cy - btnH * 1.6f
+        val pTop = screenH * 0.25f
         pauseResumeRect.set(cx - btnW * 0.5f, pTop, cx + btnW * 0.5f, pTop + btnH)
         pauseRestartRect.set(cx - btnW * 0.5f, pauseResumeRect.bottom + gap, cx + btnW * 0.5f, pauseResumeRect.bottom + gap + btnH)
         pauseSettingsRect.set(cx - btnW * 0.5f, pauseRestartRect.bottom + gap, cx + btnW * 0.5f, pauseRestartRect.bottom + gap + btnH)
         pauseMenuRect.set(cx - btnW * 0.5f, pauseSettingsRect.bottom + gap, cx + btnW * 0.5f, pauseSettingsRect.bottom + gap + btnH)
 
         // Game Over buttons
-        val goY = screenH * 0.77f
-        val goW = btnW * 0.85f
-        gameOverRetryRect.set(cx - goW - 24f, goY, cx - 24f, goY + btnH)
-        gameOverMenuRect.set(cx + 24f, goY, cx + goW + 24f, goY + btnH)
+        val goY = screenH * 0.78f
+        val goW = btnW * 0.86f
+        val goGap = (screenW * 0.02f).coerceIn(14f, 28f)
+        gameOverRetryRect.set(cx - goW - goGap, goY, cx - goGap, goY + btnH)
+        gameOverMenuRect.set(cx + goGap, goY, cx + goW + goGap, goY + btnH)
 
-        primary.set(screenW*.21f,screenH*.82f,screenW*.49f,screenH*.92f)
-        secondary.set(screenW*.51f,primary.top,screenW*.79f,primary.bottom)
-        guideBtn.set(screenW*.74f,pTop,screenW*.94f,pTop+btnH)
+        primary.set(screenW * .21f, screenH * .82f, screenW * .49f, screenH * .92f)
+        secondary.set(screenW * .51f, primary.top, screenW * .79f, primary.bottom)
+        guideBtn.set(screenW * .74f, pTop, screenW * .94f, pTop + btnH)
         for (i in rows.indices) {
-            val x = screenW * (0.18f + (i/4)*0.33f)
-            val y = screenH * (0.235f + (i%4)*0.098f)
-            rows[i].set(x,y,x+screenW*.31f,y+screenH*.083f)
+            val x = screenW * (0.18f + (i / 4) * 0.33f)
+            val y = screenH * (0.235f + (i % 4) * 0.098f)
+            rows[i].set(x, y, x + screenW * .31f, y + screenH * .083f)
         }
 
-        // Settings controls
+        // Settings controls (5 compact rows safely above backBtnRect on 16:9 and 20:9)
         val sLeft = cx - screenW * 0.22f
         val barW = screenW * 0.30f
-        val barH = (screenH * 0.068f).coerceIn(46f, 70f)
+        val barH = (screenH * 0.074f).coerceIn(screenH * 0.068f, 68f)
+        val muteGap = (screenW * 0.015f).coerceIn(12f, 24f)
         val muteW = screenW * 0.13f
-        val row1 = screenH * 0.28f
-        val rowStep = screenH * 0.125f
+        val row1 = screenH * 0.21f
+        val rowStep = screenH * 0.122f
 
         setMusicBarRect.set(sLeft, row1, sLeft + barW, row1 + barH)
-        setMusicMuteRect.set(setMusicBarRect.right + 24f, row1, setMusicBarRect.right + 24f + muteW, row1 + barH)
+        setMusicMuteRect.set(setMusicBarRect.right + muteGap, row1, setMusicBarRect.right + muteGap + muteW, row1 + barH)
 
         val row2 = row1 + rowStep
         setSfxBarRect.set(sLeft, row2, sLeft + barW, row2 + barH)
-        setSfxMuteRect.set(setSfxBarRect.right + 24f, row2, setSfxBarRect.right + 24f + muteW, row2 + barH)
+        setSfxMuteRect.set(setSfxBarRect.right + muteGap, row2, setSfxBarRect.right + muteGap + muteW, row2 + barH)
 
         val row3 = row2 + rowStep
-        setVibRect.set(sLeft, row3, sLeft + barW + 24f + muteW, row3 + barH)
+        setVibRect.set(sLeft, row3, sLeft + barW + muteGap + muteW, row3 + barH)
 
         val row4 = row3 + rowStep
-        setShakeRect.set(sLeft, row4, sLeft + barW + 24f + muteW, row4 + barH)
+        setShakeRect.set(sLeft, row4, sLeft + barW + muteGap + muteW, row4 + barH)
 
         val row5 = row4 + rowStep
-        setQualityRect.set(sLeft, row5, cx - 8f, row5 + barH)
-        setBloodRect.set(cx + 8f, row5, setShakeRect.right, row5 + barH)
+        val halfGap = (screenW * 0.006f).coerceIn(5f, 10f)
+        setQualityRect.set(sLeft, row5, cx - halfGap, row5 + barH)
+        setBloodRect.set(cx + halfGap, row5, setShakeRect.right, row5 + barH)
 
         // Minimap top-right (left of pause button)
-        val margin = (screenH * 0.038f).coerceIn(22f, 46f)
-        val pauseSize = (screenH * 0.092f).coerceIn(62f, 104f)
-        val mmW = (screenW * 0.135f).coerceIn(170f, 270f)
-        val mmH = mmW * 0.60f
+        val margin = (screenH * 0.036f).coerceIn(screenH * 0.028f, 44f)
+        val pauseSize = (screenH * 0.092f).coerceIn(screenH * 0.082f, 104f)
+        val mmW = (screenW * 0.135f).coerceIn(screenW * 0.12f, 260f)
+        val mmH = mmW * 0.58f
         minimapRect.set(
-            screenW - margin - pauseSize - 18f - mmW,
+            screenW - margin - pauseSize - margin * 0.55f - mmW,
             margin,
-            screenW - margin - pauseSize - 18f,
+            screenW - margin - pauseSize - margin * 0.55f,
             margin + mmH
         )
     }
@@ -405,15 +407,22 @@ class GameRenderer(context: android.content.Context) {
     }
 
     private fun drawCaptionPill(canvas: Canvas, x: Float, y: Float, title: String, status: String, ready: Boolean, s: Float) {
+        // Respect HUD safe zones: top bar, top-right minimap, and bottom-right action controls
+        if (x < screenW * 0.04f || x > screenW * 0.96f) return
+        if (y < screenH * 0.145f || y > screenH * 0.87f) return
+        if (x > minimapRect.left - screenW * 0.03f && y < minimapRect.bottom + screenH * 0.045f) return
+        if (x > screenW * 0.72f && y > screenH * 0.67f) return
+
         capPaint.textSize = (16f * s).coerceIn(11f, 22f)
         val width = maxOf(capPaint.measureText(title), capPaint.measureText(status)) * 0.5f + 10f * s
-        tmpRect.set(x - width, y - 24f * s, x + width, y + 16f * s)
+        val clampedX = x.coerceIn(width + 8f, screenW - width - 8f)
+        tmpRect.set(clampedX - width, y - 24f * s, clampedX + width, y + 16f * s)
         fillPaint.color = 0xcf111310.toInt()
         canvas.drawRoundRect(tmpRect, 4f * s, 4f * s, fillPaint)
         capPaint.color = Color.WHITE
-        canvas.drawText(title, x, y - 6f * s, capPaint)
+        canvas.drawText(title, clampedX, y - 6f * s, capPaint)
         capPaint.color = if (ready) 0xffffbf63.toInt() else 0xffff7e64.toInt()
-        canvas.drawText(status, x, y + 11f * s, capPaint)
+        canvas.drawText(status, clampedX, y + 11f * s, capPaint)
     }
 
     private fun drawWorldCaptions3D(canvas: Canvas, engine: GameEngine, cam: com.vectorfall.game.render3d.Camera3D) {
@@ -1217,89 +1226,89 @@ class GameRenderer(context: android.content.Context) {
         textPaint.textAlign = Paint.Align.CENTER
         textPaint.textSize = 112f * scale
         textPaint.color = 0xffe7e2d3.toInt()
-        canvas.drawText("VECTORFALL", cx, screenH * 0.265f, textPaint)
+        canvas.drawText("VECTORFALL", cx, screenH * 0.255f, textPaint)
         textPaint.textSize = 38f * scale
         textPaint.color = 0xffffb452.toInt()
-        canvas.drawText("O P E R A C I Ó N   C E N I Z A", cx, screenH * 0.323f, textPaint)
+        canvas.drawText("O P E R A C I Ó N   C E N I Z A", cx, screenH * 0.315f, textPaint)
         textPaint.textSize = 23f * scale
         textPaint.color = Color.WHITE
         canvas.drawText("RÉCORD  ${engine.careerStats.highScore}     /     RONDA  ${engine.careerStats.bestWave}",
-            cx, screenH * 0.39f, textPaint)
+            cx, screenH * 0.385f, textPaint)
 
         drawTacticalButton(canvas, menuPlayRect, "ELEGIR MAPA Y JUGAR", 0xFFE7E2D3.toInt(), engine.menuFocusIndex == 0)
         drawTacticalButton(canvas, menuHowToRect, "CÓMO JUGAR", 0xFFA3B949.toInt(), engine.menuFocusIndex == 1)
         drawTacticalButton(canvas, menuSettingsRect, "AJUSTES", 0xFFE66B46.toInt(), engine.menuFocusIndex == 2)
-        drawTacticalButton(canvas, menuLabRect, "LAB 3D · BÚNKER 17", 0xFFFFB648.toInt(), engine.menuFocusIndex == 3)
-        drawTacticalButton(canvas, menuHelixLabRect, "LAB 3D · COMPLEJO HÉLIX", 0xFF3CE6FF.toInt(), engine.menuFocusIndex == 4)
 
         if (engine.gamepad.connected) {
             textPaint.textSize = 20f * scale
             textPaint.color = 0xFF88FFAA.toInt()
-            canvas.drawText("MANDO DETECTADO • D-PAD / STICK + A", cx, screenH * 0.955f, textPaint)
+            canvas.drawText("MANDO DETECTADO • D-PAD / STICK + A", cx, screenH * 0.945f, textPaint)
         }
     }
 
     private fun drawMapSelect(canvas: Canvas, engine: GameEngine) {
         drawDimBackdrop(canvas)
         val cx = screenW * 0.5f
-        val s = (screenH / 1080f).coerceIn(0.65f, 1.35f)
+        val s = (screenH / 1080f).coerceIn(0.40f, 1.35f)
 
         textPaint.textAlign = Paint.Align.CENTER
-        textPaint.textSize = 52f * s
+        textPaint.textSize = (50f * s).coerceAtLeast(18f)
         textPaint.color = 0xFFE7E2D3.toInt()
-        canvas.drawText("SELECCIONA SECTOR ZOMBIES", cx, screenH * 0.12f, textPaint)
-        textPaint.textSize = 23f * s
+        canvas.drawText("SELECCIONA SECTOR ZOMBIES", cx, screenH * 0.105f, textPaint)
+        textPaint.textSize = (22f * s).coerceAtLeast(11f)
         textPaint.color = 0xFFAADDEE.toInt()
-        canvas.drawText("3D • CADA MAPA TIENE SU PROPIO DISEÑO, TRAMPAS Y BANDA SONORA", cx, screenH * 0.175f, textPaint)
+        canvas.drawText("CADA MAPA TIENE SU PROPIO DISEÑO, TRAMPAS Y BANDA SONORA", cx, screenH * 0.162f, textPaint)
 
         val maps = MapId.entries
         for (i in maps.indices) {
             val mapId = maps[i]
             val r = mapCardRects[i]
+            val ch = r.height()
             val focused = engine.menuFocusIndex == i
             val col = mapId.primaryColor
 
             fillPaint.color = Color.argb(if (focused) 220 else 175, 10, 14, 26)
-            canvas.drawRoundRect(r, 20f, 20f, fillPaint)
+            canvas.drawRoundRect(r, 16f * s + 4f, 16f * s + 4f, fillPaint)
             strokePaint.color = col
             strokePaint.alpha = if (focused) 255 else 160
-            strokePaint.strokeWidth = if (focused) 5f else 2.8f
-            canvas.drawRoundRect(r, 20f, 20f, strokePaint)
+            strokePaint.strokeWidth = if (focused) 4.5f else 2.4f
+            canvas.drawRoundRect(r, 16f * s + 4f, 16f * s + 4f, strokePaint)
 
             // Difficulty badge
             textPaint.textAlign = Paint.Align.CENTER
-            textPaint.textSize = 19f * s
+            textPaint.textSize = (ch * 0.056f).coerceIn(10f, 22f)
             textPaint.color = mapId.accentColor
-            canvas.drawText("[ ${mapId.difficulty} ]", r.centerX(), r.top + 38f * s, textPaint)
+            canvas.drawText("[ ${mapId.difficulty} ]", r.centerX(), r.top + ch * 0.095f, textPaint)
 
             // Map Title
-            textPaint.textSize = 28f * s
+            textPaint.textSize = (ch * 0.082f).coerceIn(13f, 30f)
             textPaint.color = Color.WHITE
-            canvas.drawText(mapId.title, r.centerX(), r.top + 76f * s, textPaint)
+            canvas.drawText(mapId.title, r.centerX(), r.top + ch * 0.195f, textPaint)
 
-            // One panorama per sector.
-            val prevMargin = 16f * s
-            tmpRect.set(r.left + prevMargin, r.top + 96f * s, r.right - prevMargin, r.top + 308f * s)
+            // Sector panorama fitted proportionally inside card height
+            val prevMargin = (r.width() * 0.05f).coerceIn(6f, 18f)
+            tmpRect.set(r.left + prevMargin, r.top + ch * 0.24f, r.right - prevMargin, r.top + ch * 0.59f)
             val panel = atlas.sectors.height / 3
-            val sourceWidth = ((panel - 10) * tmpRect.width() / tmpRect.height()).toInt().coerceAtMost(atlas.sectors.width)
+            val sourceWidth = ((panel - 10) * tmpRect.width() / maxOf(1f, tmpRect.height())).toInt().coerceAtMost(atlas.sectors.width)
             val edge = (atlas.sectors.width - sourceWidth) / 2
             sectorSrc.set(edge, i * panel + 5, atlas.sectors.width - edge, (i + 1) * panel - 5)
             canvas.drawBitmap(atlas.sectors, sectorSrc, tmpRect, null)
 
             // Description
-            textPaint.textSize = 19.5f * s
+            val descSize = (ch * 0.055f).coerceIn(10f, 21f)
+            textPaint.textSize = descSize
             textPaint.color = 0xFFCCE2FF.toInt()
-            drawWrappedCenterText(canvas, mapId.subtitle, r.centerX(), tmpRect.bottom + 36f * s, r.width() - 36f, 26f * s)
+            drawWrappedCenterText(canvas, mapId.subtitle, r.centerX(), tmpRect.bottom + ch * 0.075f, r.width() - prevMargin * 2f, descSize * 1.25f)
 
             // Best round on this map
             val bestW = engine.careerStats.bestWaveForMap(i)
-            textPaint.textSize = 20f * s
+            textPaint.textSize = (ch * 0.056f).coerceIn(10f, 21f)
             textPaint.color = 0xFFFFB452.toInt()
-            canvas.drawText("MEJOR RONDA: $bestW", r.centerX(), r.bottom - 58f * s, textPaint)
+            canvas.drawText("MEJOR RONDA: $bestW", r.centerX(), r.bottom - ch * 0.125f, textPaint)
 
-            textPaint.textSize = 19f * s
+            textPaint.textSize = (ch * 0.052f).coerceIn(10f, 20f)
             textPaint.color = col
-            canvas.drawText("[ TOCAR PARA DESPLEGAR ]", r.centerX(), r.bottom - 24f * s, textPaint)
+            canvas.drawText("[ TOCAR PARA DESPLEGAR ]", r.centerX(), r.bottom - ch * 0.045f, textPaint)
         }
 
         drawTacticalButton(canvas, backBtnRect, "VOLVER", 0xFFE66B46.toInt(), false)
@@ -1382,40 +1391,48 @@ class GameRenderer(context: android.content.Context) {
         drawDimBackdrop(c)
         val gold = 0xffffb452.toInt()
         val w = e.player.activeWeapon
-        if (e.shop.kind == InteractableKind.WALL_WEAPON) {
-            atlas.weapon(c,requireNotNull(e.shop.weaponId).ordinal,screenW/2,screenH*.31f,screenW*.24f)
+        when (e.shop.kind) {
+            InteractableKind.WALL_WEAPON -> {
+                atlas.weapon(c, requireNotNull(e.shop.weaponId).ordinal, screenW * 0.5f, screenH * 0.30f, minOf(screenW * 0.24f, screenH * 0.42f))
+            }
+            InteractableKind.WORKBENCH, InteractableKind.PACK_A_PUNCH -> {
+                atlas.weapon(c, w.id.ordinal, screenW * 0.105f, screenH * 0.145f, minOf(screenW * 0.14f, screenH * 0.22f))
+            }
+            else -> {
+                atlas.station3d(c, e.shop.kind.ordinal, screenW * 0.105f, screenH * 0.145f, screenH * 0.14f)
+            }
         }
         val title = if (e.shop.perkType != null) "VENTAJAS  " + e.player.perkCount() + "/4" else e.shop.label
-        line(c,title + "    /    " + e.player.essence + " PTS",.115f,.052f,gold)
-        line(c,w.activeName + "   •   " + w.mods.joinToString("   /   ") { it.title }.ifEmpty { "Sin accesorios" },.18f,.028f)
-        for ((i,item) in e.offers.withIndex()) {
-            val left = if (e.offers.size <= 4) .345f else .18f + (i/4)*.33f
-            val top = .235f + (i%4)*.098f + maxOf(0,4-e.offers.size)*.049f
-            rows[i].offsetTo(screenW*left,screenH*top)
+        line(c, title + "    /    " + e.player.essence + " PTS", .115f, .052f, gold)
+        line(c, w.activeName + "   •   " + w.mods.joinToString("   /   ") { it.title }.ifEmpty { "Sin accesorios" }, .18f, .028f)
+        for ((i, item) in e.offers.withIndex()) {
+            val left = if (e.offers.size <= 4) .345f else .18f + (i / 4) * .33f
+            val top = .235f + (i % 4) * .098f + maxOf(0, 4 - e.offers.size) * .049f
+            rows[i].offsetTo(screenW * left, screenH * top)
             val color = if (item.blocked != null || item.cost > e.player.essence) 0xffb49a86.toInt() else gold
-            drawTacticalButton(c,rows[i],item.name + "   " + item.cost,color,i == e.menuFocusIndex)
+            drawTacticalButton(c, rows[i], item.name + "   " + item.cost, color, i == e.menuFocusIndex)
             val badge = when (e.shop.kind) {
-                InteractableKind.PERK_MACHINE -> requireNotNull(e.shop.perkType).ordinal + 4*i
+                InteractableKind.PERK_MACHINE -> requireNotNull(e.shop.perkType).ordinal + 4 * i
                 InteractableKind.SUPPLY -> when (i) { 0 -> 8; 1 -> 9; else -> 7 }
                 else -> -1
             }
-            if (badge >= 0) atlas.badge(c,badge,rows[i].left-screenH*.06f,rows[i].centerY(),screenH*.08f)
+            if (badge >= 0) atlas.badge(c, badge, rows[i].left - screenH * .06f, rows[i].centerY(), screenH * .08f)
         }
         val item = e.offers[e.menuFocusIndex]
-        line(c,item.detail,.68f,.033f)
-        val left = e.player.essence-item.cost
+        line(c, item.detail, .68f, .033f)
+        val left = e.player.essence - item.cost
         val reason = item.blocked ?: if (left < 0) "Faltan " + -left + " puntos" else null
-        line(c,reason ?: "Saldo tras la compra   " + left + " PTS",.75f,.032f,if (reason == null) gold else 0xffff8866.toInt())
-        drawTacticalButton(c,primary,if (reason == null) "CONFIRMAR" else "NO DISPONIBLE",gold,reason == null)
-        drawTacticalButton(c,secondary,"VOLVER",Color.WHITE,false)
+        line(c, reason ?: "Saldo tras la compra   " + left + " PTS", .75f, .032f, if (reason == null) gold else 0xffff8866.toInt())
+        drawTacticalButton(c, primary, if (reason == null) "CONFIRMAR" else "NO DISPONIBLE", gold, reason == null)
+        drawTacticalButton(c, secondary, "VOLVER", Color.WHITE, false)
     }
 
     fun guideSelection(engine: GameEngine, x: Float, y: Float): Int {
         val map = engine.map
         return map.interactables.indices.minBy { i ->
             val st = map.interactables[i]
-            hypot(guideMap.left + st.x/map.width*guideMap.width()-x,
-                guideMap.top + st.y/map.height*guideMap.height()-y)
+            hypot(guideMap.left + st.x / map.width * guideMap.width() - x,
+                guideMap.top + st.y / map.height * guideMap.height() - y)
         }
     }
 
@@ -1425,34 +1442,33 @@ class GameRenderer(context: android.content.Context) {
         val st = m.interactables[e.guidePage]
         val door = m.doors.firstOrNull { it.unlocksZoneB == st.zoneId }
         val zone = m.zones.first { it.id == st.zoneId }
-        val width = minOf(screenW*.53f,screenH*.58f*m.width/m.height)
-        val height = width*m.height/m.width
-        val cx = screenW*.32f
-        val cy = screenH*.45f
-        guideMap.set(cx-width/2,cy-height/2,cx+width/2,cy+height/2)
-        line(c,m.mapId.title+"   /   PLANO TÁCTICO",.1f,.048f,gold)
-        drawTacticalMinimap(c,e,guideMap)
-        c.save()
-        c.translate(screenW*.78f,screenH*.29f)
-        val scale = screenH*.00165f
-        c.scale(scale,scale)
-        world.station(c,st,0f,0f)
-        c.restore()
+        val width = minOf(screenW * .53f, screenH * .58f * m.width / m.height)
+        val height = width * m.height / m.width
+        val cx = screenW * .32f
+        val cy = screenH * .45f
+        guideMap.set(cx - width / 2, cy - height / 2, cx + width / 2, cy + height / 2)
+        line(c, m.mapId.title + "   /   PLANO TÁCTICO", .1f, .048f, gold)
+        drawTacticalMinimap(c, e, guideMap)
+        if (st.kind == InteractableKind.WALL_WEAPON && st.weaponId != null) {
+            atlas.weapon(c, st.weaponId.ordinal, screenW * .78f, screenH * .29f, minOf(screenW * .22f, screenH * .34f))
+        } else {
+            atlas.station3d(c, st.kind.ordinal, screenW * .78f, screenH * .29f, screenH * .25f)
+        }
         fun note(text: String, y: Float, color: Int = Color.WHITE) {
             textPaint.color = color
             textPaint.textAlign = Paint.Align.CENTER
-            textPaint.textSize = screenH*.033f
-            textPaint.textSize *= minOf(1f,screenW*.34f/textPaint.measureText(text))
-            c.drawText(text,screenW*.78f,screenH*y,textPaint)
+            textPaint.textSize = screenH * .033f
+            textPaint.textSize *= minOf(1f, screenW * .34f / textPaint.measureText(text))
+            c.drawText(text, screenW * .78f, screenH * y, textPaint)
         }
-        note(st.label,.455f,gold)
-        note(zone.name,.51f)
+        note(st.label, .455f, gold)
+        note(zone.name, .51f)
         val info = when {
             !m.isZoneUnlocked(st.zoneId) && door != null -> "Abre " + door.label + " • " + door.cost + " PTS"
             st.requiresPower && !m.powerOn -> "Activa el generador"
             st.used -> if (st.kind == InteractableKind.SALVAGE) "Agotado" else "En línea"
             st.cooldownTimer > 0 -> "Recargando"
-            st.perkType != null -> "También ofrece " + PerkType.entries[st.perkType.ordinal+4].title
+            st.perkType != null -> "También ofrece " + PerkType.entries[st.perkType.ordinal + 4].title
             st.kind == InteractableKind.BRAZIER -> "600 PTS • Incendia a los enemigos cercanos"
             st.kind == InteractableKind.CRYO -> "450 PTS • Congela durante 4 s"
             st.kind == InteractableKind.SALVAGE -> "Munición y placa • Un solo uso"
@@ -1461,10 +1477,10 @@ class GameRenderer(context: android.content.Context) {
             st.cost > 0 -> "Desde " + st.cost + " PTS"
             else -> "Sector abierto"
         }
-        note(info,.59f,gold)
-        note(if (e.gamepad.connected) "Usa la cruceta para explorar" else "Toca una estación para verla",.72f)
-        drawTacticalButton(c,primary,"SIGUIENTE PUESTO",gold,true)
-        drawTacticalButton(c,secondary,"VOLVER",Color.WHITE,false)
+        note(info, .59f, gold)
+        note(if (e.gamepad.connected) "Usa la cruceta para explorar" else "Toca una estación para verla", .72f)
+        drawTacticalButton(c, primary, "SIGUIENTE PUESTO", gold, true)
+        drawTacticalButton(c, secondary, "VOLVER", Color.WHITE, false)
     }
 
     private fun drawHowToPlay(canvas: Canvas, engine: GameEngine) {
@@ -1473,66 +1489,74 @@ class GameRenderer(context: android.content.Context) {
         val guide = engine.guide
         val intro = engine.state == GameState.TRAINING_PROMPT
         if (guide) {
-            drawFieldGuide(canvas,engine)
+            drawFieldGuide(canvas, engine)
             return
         }
-        line(canvas,if (intro) "INSTRUCCIÓN   /   BÚNKER 17" else "GUÍA DE SUPERVIVENCIA",.15f,.054f,gold)
+        line(canvas, if (intro) "INSTRUCCIÓN   /   BÚNKER 17" else "GUÍA DE SUPERVIVENCIA", .15f, .054f, gold)
         val lines = listOf(
             "El stick izquierdo mueve al personaje. El derecho apunta y dispara.",
             "Toca la munición para recargar. Toca el arma para cambiar. En mando usa R3 e Y.",
             "Mantén GRANADA o L1, apunta y suelta. Esquiva con EVADIR o A.",
             "Acércate y toca el botón central o pulsa X. Compra accesorios en la llave inglesa.",
             "El entrenamiento usa puntos de práctica y no afecta a tus récords.")
-        lines.forEachIndexed { i,v -> line(canvas,v,.285f+i*.099f,.032f) }
-        drawTacticalButton(canvas,primary,"ENTRENAR",gold, engine.menuFocusIndex == 0)
-        drawTacticalButton(canvas,secondary,if (intro) "IR A LA PARTIDA" else "VOLVER",Color.WHITE,engine.menuFocusIndex == 1)
+        lines.forEachIndexed { i, v -> line(canvas, v, .285f + i * .099f, .032f) }
+        drawTacticalButton(canvas, primary, "ENTRENAR", gold, engine.menuFocusIndex == 0)
+        drawTacticalButton(canvas, secondary, if (intro) "IR A LA PARTIDA" else "VOLVER", Color.WHITE, engine.menuFocusIndex == 1)
     }
 
     private fun drawPauseOverlay(canvas: Canvas, engine: GameEngine) {
         drawDimBackdrop(canvas)
-        val s = (screenH / 1080f).coerceIn(0.65f, 1.35f)
+        val s = (screenH / 1080f).coerceIn(0.40f, 1.35f)
         textPaint.textAlign = Paint.Align.CENTER
-        textPaint.textSize = 62f * s
+        textPaint.textSize = (60f * s).coerceAtLeast(22f)
         textPaint.color = 0xFFE7E2D3.toInt()
-        canvas.drawText("PAUSA", screenW * 0.5f, screenH * 0.18f, textPaint)
+        canvas.drawText("PAUSA", screenW * 0.5f, screenH * 0.16f, textPaint)
 
         drawTacticalButton(canvas, pauseResumeRect, "REANUDAR", 0xFFE7E2D3.toInt(), engine.menuFocusIndex == 0)
         drawTacticalButton(canvas, pauseRestartRect, "REINICIAR MAPA", 0xFFA3B949.toInt(), engine.menuFocusIndex == 1)
         drawTacticalButton(canvas, pauseSettingsRect, "AJUSTES", 0xFFFFB452.toInt(), engine.menuFocusIndex == 2)
-        drawTacticalButton(canvas,guideBtn,"GUÍA",Color.WHITE,engine.menuFocusIndex == 4)
+        drawTacticalButton(canvas, guideBtn, "GUÍA", Color.WHITE, engine.menuFocusIndex == 4)
         drawTacticalButton(canvas, pauseMenuRect, if (engine.training.step > 0) "SALTAR TUTORIAL" else "MENÚ PRINCIPAL", 0xFFE66B46.toInt(), engine.menuFocusIndex == 3)
     }
 
     private fun drawGameOverOverlay(canvas: Canvas, engine: GameEngine) {
         drawDimBackdrop(canvas)
         val cx = screenW * 0.5f
-        val s = (screenH / 1080f).coerceIn(0.65f, 1.35f)
+        val s = (screenH / 1080f).coerceIn(0.40f, 1.35f)
+        val completed = (engine.waveDirector.currentWave - 1).coerceAtLeast(0)
+        val headline = when (completed) {
+            0 -> "CAÍSTE EN LA RONDA 1"
+            1 -> "COMPLETASTE 1 RONDA"
+            else -> "COMPLETASTE $completed RONDAS"
+        }
 
         textPaint.textAlign = Paint.Align.CENTER
-        textPaint.textSize = 70f * s
+        textPaint.textSize = (64f * s).coerceAtLeast(22f)
         textPaint.color = 0xFFE66B46.toInt()
-        canvas.drawText("SOBREVIVISTE ${engine.waveDirector.currentWave} RONDAS", cx, screenH * 0.16f, textPaint)
+        canvas.drawText(headline, cx, screenH * 0.155f, textPaint)
 
         if (engine.isNewHighScore) {
-            textPaint.textSize = 28f * s
+            textPaint.textSize = (26f * s).coerceAtLeast(12f)
             textPaint.color = 0xFFFFB452.toInt()
-            canvas.drawText("★ ¡NUEVO RÉCORD PERSONAL! ★", cx, screenH * 0.23f, textPaint)
+            canvas.drawText("★ ¡NUEVO RÉCORD PERSONAL! ★", cx, screenH * 0.225f, textPaint)
         }
 
         val mins = engine.runElapsedSec.toInt() / 60
         val secs = engine.runElapsedSec.toInt() % 60
         val statsLines = arrayOf(
-            "SECTOR: ${engine.map.mapId.title}   |   PUERTAS ABIERTAS: ${engine.doorsOpenedThisRun}",
+            "SECTOR: ${engine.map.mapId.title}   |   RONDA ALCANZADA: ${engine.waveDirector.currentWave}   |   PUERTAS: ${engine.doorsOpenedThisRun}",
             "PUNTUACIÓN: ${engine.score}   (RÉCORD: ${engine.careerStats.highScore})",
             "BAJAS: ${engine.killsThisRun}   |   MEJOR COMBO: x${engine.combo.bestStreak}   |   VENTAJAS: ${engine.player.perkCount()}/4",
             "ARMA FINAL: ${engine.player.activeWeapon.activeName}   |   TIEMPO: ${String.format("%02d:%02d", mins, secs)}"
         )
-        textPaint.textSize = 26f * s
-        var y = screenH * 0.34f
-        for (line in statsLines) {
+        var y = screenH * 0.33f
+        val step = screenH * 0.095f
+        for (stat in statsLines) {
             textPaint.color = Color.WHITE
-            canvas.drawText(line, cx, y, textPaint)
-            y += 62f * s
+            textPaint.textSize = (26f * s).coerceAtLeast(12f)
+            textPaint.textSize *= minOf(1f, screenW * 0.88f / textPaint.measureText(stat))
+            canvas.drawText(stat, cx, y, textPaint)
+            y += step
         }
 
         drawTacticalButton(canvas, gameOverRetryRect, "REINTENTAR", 0xFFE7E2D3.toInt(), engine.menuFocusIndex == 0)
@@ -1542,13 +1566,13 @@ class GameRenderer(context: android.content.Context) {
     private fun drawSettingsOverlay(canvas: Canvas, engine: GameEngine) {
         drawDimBackdrop(canvas)
         val cx = screenW * 0.5f
-        val s = (screenH / 1080f).coerceIn(0.65f, 1.35f)
+        val s = (screenH / 1080f).coerceIn(0.40f, 1.35f)
         val st = engine.settings
 
         textPaint.textAlign = Paint.Align.CENTER
-        textPaint.textSize = 54f * s
+        textPaint.textSize = (50f * s).coerceAtLeast(20f)
         textPaint.color = 0xFFE66B46.toInt()
-        canvas.drawText("AJUSTES", cx, screenH * 0.14f, textPaint)
+        canvas.drawText("AJUSTES", cx, screenH * 0.13f, textPaint)
 
         drawSliderRow(canvas, setMusicBarRect, setMusicMuteRect, "MÚSICA", st.musicVolume, st.musicMuted, 0xFFE7E2D3.toInt(), s)
         drawSliderRow(canvas, setSfxBarRect, setSfxMuteRect, "EFECTOS", st.sfxVolume, st.sfxMuted, 0xFFA3B949.toInt(), s)
