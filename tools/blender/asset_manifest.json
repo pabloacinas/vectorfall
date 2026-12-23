@@ -148,31 +148,31 @@
     "kit": "map_bunker",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/bunker_cell_a.glb",
-    "bytes": 41120,
-    "triangles": 480
+    "bytes": 43664,
+    "triangles": 396
   },
   {
     "name": "bunker_cell_b",
     "kit": "map_bunker",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/bunker_cell_b.glb",
-    "bytes": 51200,
-    "triangles": 600
+    "bytes": 52736,
+    "triangles": 480
   },
   {
     "name": "bunker_wall_long",
     "kit": "map_bunker",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/bunker_wall_long.glb",
-    "bytes": 62292,
-    "triangles": 732
+    "bytes": 87744,
+    "triangles": 804
   },
   {
     "name": "bunker_gate_full",
     "kit": "map_bunker",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/bunker_gate_full.glb",
-    "bytes": 68016,
+    "bytes": 87344,
     "triangles": 800
   },
   {
@@ -180,23 +180,23 @@
     "kit": "map_bunker",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/bunker_void.glb",
-    "bytes": 58588,
-    "triangles": 688
+    "bytes": 63532,
+    "triangles": 580
   },
   {
     "name": "bunker_vehicle",
     "kit": "map_bunker",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/bunker_vehicle.glb",
-    "bytes": 67056,
-    "triangles": 788
+    "bytes": 99024,
+    "triangles": 908
   },
   {
     "name": "bunker_cover",
     "kit": "map_bunker",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/bunker_cover.glb",
-    "bytes": 52248,
+    "bytes": 67032,
     "triangles": 612
   },
   {
@@ -204,7 +204,7 @@
     "kit": "map_bunker",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/bunker_vent.glb",
-    "bytes": 17972,
+    "bytes": 22964,
     "triangles": 204
   },
   {
@@ -212,7 +212,7 @@
     "kit": "map_helix",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/helix_cell_a.glb",
-    "bytes": 38092,
+    "bytes": 48844,
     "triangles": 444
   },
   {
@@ -220,7 +220,7 @@
     "kit": "map_helix",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/helix_cell_b.glb",
-    "bytes": 44140,
+    "bytes": 56620,
     "triangles": 516
   },
   {
@@ -228,7 +228,7 @@
     "kit": "map_helix",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/helix_wall_long.glb",
-    "bytes": 67008,
+    "bytes": 86016,
     "triangles": 788
   },
   {
@@ -236,7 +236,7 @@
     "kit": "map_helix",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/helix_gate_full.glb",
-    "bytes": 65984,
+    "bytes": 84704,
     "triangles": 776
   },
   {
@@ -244,7 +244,7 @@
     "kit": "map_helix",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/helix_void.glb",
-    "bytes": 61608,
+    "bytes": 79080,
     "triangles": 724
   },
   {
@@ -252,7 +252,7 @@
     "kit": "map_helix",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/helix_vent.glb",
-    "bytes": 24352,
+    "bytes": 31168,
     "triangles": 280
   },
   {
@@ -260,7 +260,7 @@
     "kit": "map_osario",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/osario_cell_a.glb",
-    "bytes": 50864,
+    "bytes": 65264,
     "triangles": 596
   },
   {
@@ -268,7 +268,7 @@
     "kit": "map_osario",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/osario_cell_b.glb",
-    "bytes": 57920,
+    "bytes": 74336,
     "triangles": 680
   },
   {
@@ -276,7 +276,7 @@
     "kit": "map_osario",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/osario_wall_long.glb",
-    "bytes": 63984,
+    "bytes": 82128,
     "triangles": 752
   },
   {
@@ -284,7 +284,7 @@
     "kit": "map_osario",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/osario_gate_full.glb",
-    "bytes": 57588,
+    "bytes": 73908,
     "triangles": 676
   },
   {
@@ -292,7 +292,7 @@
     "kit": "map_osario",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/osario_void.glb",
-    "bytes": 47164,
+    "bytes": 60508,
     "triangles": 552
   },
   {
@@ -300,7 +300,7 @@
     "kit": "map_osario",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/osario_sarcophagus.glb",
-    "bytes": 36804,
+    "bytes": 47172,
     "triangles": 428
   },
   {
@@ -308,7 +308,7 @@
     "kit": "map_osario",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/osario_statue.glb",
-    "bytes": 49560,
+    "bytes": 63576,
     "triangles": 580
   },
   {
@@ -316,7 +316,7 @@
     "kit": "map_osario",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/osario_ossuary.glb",
-    "bytes": 64964,
+    "bytes": 83396,
     "triangles": 764
   },
   {
@@ -324,7 +324,7 @@
     "kit": "map_osario",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/osario_vent.glb",
-    "bytes": 30408,
+    "bytes": 38952,
     "triangles": 352
   },
   {
@@ -332,7 +332,7 @@
     "kit": "stations",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/station_power.glb",
-    "bytes": 48860,
+    "bytes": 62684,
     "triangles": 572
   },
   {
@@ -340,7 +340,7 @@
     "kit": "stations",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/station_supply.glb",
-    "bytes": 48556,
+    "bytes": 62284,
     "triangles": 568
   },
   {
@@ -348,7 +348,7 @@
     "kit": "stations",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/station_workbench.glb",
-    "bytes": 49892,
+    "bytes": 64004,
     "triangles": 584
   },
   {
@@ -356,7 +356,7 @@
     "kit": "stations",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/station_pap.glb",
-    "bytes": 51572,
+    "bytes": 66164,
     "triangles": 604
   },
   {
@@ -364,7 +364,7 @@
     "kit": "stations",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/station_perk.glb",
-    "bytes": 44520,
+    "bytes": 57096,
     "triangles": 520
   },
   {
@@ -372,7 +372,7 @@
     "kit": "stations",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/station_box.glb",
-    "bytes": 36452,
+    "bytes": 46724,
     "triangles": 424
   },
   {
@@ -380,7 +380,7 @@
     "kit": "stations",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/station_wallgun.glb",
-    "bytes": 22332,
+    "bytes": 28572,
     "triangles": 256
   },
   {
@@ -388,7 +388,7 @@
     "kit": "stations",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/station_trap.glb",
-    "bytes": 38472,
+    "bytes": 49320,
     "triangles": 448
   },
   {
@@ -396,7 +396,7 @@
     "kit": "stations",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/station_teleporter.glb",
-    "bytes": 32436,
+    "bytes": 41556,
     "triangles": 376
   },
   {
@@ -404,7 +404,7 @@
     "kit": "stations",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/station_salvage.glb",
-    "bytes": 28392,
+    "bytes": 36360,
     "triangles": 328
   },
   {
@@ -412,7 +412,7 @@
     "kit": "stations",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/station_brazier.glb",
-    "bytes": 27724,
+    "bytes": 35496,
     "triangles": 320
   },
   {
@@ -420,7 +420,7 @@
     "kit": "arsenal",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/wpn_pistol.glb",
-    "bytes": 11592,
+    "bytes": 14760,
     "triangles": 128
   },
   {
@@ -428,7 +428,7 @@
     "kit": "arsenal",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/wpn_smg.glb",
-    "bytes": 15292,
+    "bytes": 19516,
     "triangles": 172
   },
   {
@@ -436,7 +436,7 @@
     "kit": "arsenal",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/wpn_shotgun.glb",
-    "bytes": 20340,
+    "bytes": 26004,
     "triangles": 232
   },
   {
@@ -444,7 +444,7 @@
     "kit": "arsenal",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/wpn_railgun.glb",
-    "bytes": 20008,
+    "bytes": 25576,
     "triangles": 228
   },
   {
@@ -452,7 +452,7 @@
     "kit": "arsenal",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/wpn_launcher.glb",
-    "bytes": 21688,
+    "bytes": 27732,
     "triangles": 248
   },
   {
@@ -460,7 +460,7 @@
     "kit": "arsenal",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/wpn_tesla.glb",
-    "bytes": 21684,
+    "bytes": 27732,
     "triangles": 248
   },
   {
@@ -468,7 +468,7 @@
     "kit": "arsenal",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/wpn_ray.glb",
-    "bytes": 18656,
+    "bytes": 23840,
     "triangles": 212
   },
   {
@@ -476,7 +476,7 @@
     "kit": "arsenal",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/wpn_knife.glb",
-    "bytes": 15636,
+    "bytes": 19956,
     "triangles": 176
   },
   {
@@ -484,7 +484,7 @@
     "kit": "arsenal",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/pickup_ammo.glb",
-    "bytes": 19988,
+    "bytes": 25556,
     "triangles": 228
   },
   {
@@ -492,7 +492,7 @@
     "kit": "arsenal",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/pickup_medkit.glb",
-    "bytes": 22008,
+    "bytes": 28152,
     "triangles": 252
   },
   {
@@ -500,7 +500,7 @@
     "kit": "arsenal",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/pickup_plate.glb",
-    "bytes": 15288,
+    "bytes": 19508,
     "triangles": 172
   },
   {
@@ -508,7 +508,7 @@
     "kit": "arsenal",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/pickup_grenade.glb",
-    "bytes": 21676,
+    "bytes": 27724,
     "triangles": 248
   },
   {
@@ -516,7 +516,7 @@
     "kit": "arsenal",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/pickup_drop.glb",
-    "bytes": 13620,
+    "bytes": 17360,
     "triangles": 152
   },
   {
@@ -524,7 +524,7 @@
     "kit": "arsenal",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/prop_mine.glb",
-    "bytes": 18304,
+    "bytes": 23392,
     "triangles": 208
   },
   {
@@ -532,7 +532,7 @@
     "kit": "enemies",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/enemy_crypt_zombie.glb",
-    "bytes": 93628,
+    "bytes": 116980,
     "triangles": 948
   },
   {
@@ -540,7 +540,7 @@
     "kit": "enemies",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/enemy_wanderer.glb",
-    "bytes": 107412,
+    "bytes": 134704,
     "triangles": 1112
   },
   {
@@ -548,7 +548,7 @@
     "kit": "enemies",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/enemy_splitter.glb",
-    "bytes": 104036,
+    "bytes": 130364,
     "triangles": 1072
   },
   {
@@ -556,7 +556,7 @@
     "kit": "enemies",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/enemy_hound.glb",
-    "bytes": 87644,
+    "bytes": 109244,
     "triangles": 876
   },
   {
@@ -564,7 +564,7 @@
     "kit": "enemies",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/enemy_orbiter.glb",
-    "bytes": 112784,
+    "bytes": 141596,
     "triangles": 1176
   },
   {
@@ -572,7 +572,7 @@
     "kit": "enemies",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/enemy_bomber.glb",
-    "bytes": 125568,
+    "bytes": 158020,
     "triangles": 1328
   },
   {
@@ -580,7 +580,7 @@
     "kit": "enemies",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/enemy_parasite.glb",
-    "bytes": 73540,
+    "bytes": 91108,
     "triangles": 708
   },
   {
@@ -588,7 +588,7 @@
     "kit": "enemies",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/enemy_brute.glb",
-    "bytes": 114448,
+    "bytes": 143732,
     "triangles": 1196
   },
   {
@@ -596,7 +596,7 @@
     "kit": "enemies",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/enemy_phantom.glb",
-    "bytes": 81812,
+    "bytes": 101780,
     "triangles": 808
   },
   {
@@ -604,7 +604,7 @@
     "kit": "enemies",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/boss_verdugo.glb",
-    "bytes": 120176,
+    "bytes": 151092,
     "triangles": 1264
   },
   {
@@ -612,7 +612,7 @@
     "kit": "enemies",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/boss_portador.glb",
-    "bytes": 124164,
+    "bytes": 156232,
     "triangles": 1312
   },
   {
@@ -620,7 +620,7 @@
     "kit": "enemies",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/boss_coronel.glb",
-    "bytes": 125212,
+    "bytes": 157572,
     "triangles": 1324
   },
   {
@@ -628,7 +628,7 @@
     "kit": "enemies",
     "origin": "Procedural • Blender",
     "path": "app/src/main/assets/models3d/elite_plate.glb",
-    "bytes": 17304,
+    "bytes": 22104,
     "triangles": 196
   }
 ]

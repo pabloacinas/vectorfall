@@ -72,230 +72,226 @@ def _draw_oct_ring(c, r_in, r_out, z0, z1, n=8, phase=None):
 # ---------------------------------------------------------------------------
 
 def bunker_cell_a():
-    """4.0x4.0m concrete hangar floor with 4 beveled sub-slabs, bolts, hatch, and amber ticks."""
-    kc.rect_box("seam", 0, 0, -0.09, 4.0, 4.0, 0.14)  # top at -0.02
+    """4.0x4.0m weathered concrete hangar floor with beveled expansion joints and rusted drain hatch."""
+    kc.rect_box("bunker_seam", 0, 0, -0.09, 4.0, 4.0, 0.14)  # top at -0.02
     for sx in (-1, 1):
         for sy in (-1, 1):
-            col = "concrete" if sx * sy > 0 else "slab"
-            kc.bevel_box(col, sx * 1.0, sy * 1.0, -0.05, 1.92, 1.92, 0.10, 0.035)  # top at 0.0
-            kc.tube("iron", sx * 1.76, sy * 1.76, 0.003, 0.055, 0.016, 6)  # top at 0.011
+            col = "bunker_slab" if sx * sy > 0 else "bunker_slab_alt"
+            kc.bevel_box(col, sx * 1.0, sy * 1.0, -0.05, 1.94, 1.94, 0.10, 0.025)  # top at 0.0
+            kc.tube("bunker_gunmetal", sx * 1.76, sy * 1.76, 0.002, 0.05, 0.012, 6)
 
-    # Central inspection hatch bridging the 4 sub-slab seams
-    kc.rect_box("coal", 0, 0, -0.008, 0.72, 0.72, 0.032)  # top at 0.008
-    kc.box("iron", 0, 0, 0.009, 0.58, 0.58, 0.014)  # top at 0.016
-    kc.rect_box("steel", 0, 0, 0.021, 0.24, 0.06, 0.010)  # top at 0.026
-
-    # Yellow technical alignment ticks along edges (flat top region)
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            kc.rect_box("amber", sx * 0.95, sy * 1.84, 0.004, 0.42, 0.055, 0.012)  # top at 0.010
-        kc.rect_box("amber", sx * 1.84, 0.0, 0.004, 0.055, 0.36, 0.012)  # top at 0.010
-    kc.rect_box("ivory", -0.95, 1.66, 0.004, 0.28, 0.045, 0.010)  # top at 0.009
-    kc.rect_box("ivory", 0.95, -1.66, 0.004, 0.28, 0.045, 0.010)  # top at 0.009
+    # Recessed rusted cast-iron inspection hatch at slab intersection
+    kc.rect_box("bunker_seam", 0, 0, -0.008, 0.68, 0.68, 0.028)
+    kc.box("bunker_gunmetal", 0, 0, 0.006, 0.56, 0.56, 0.012)
+    kc.rect_box("bunker_rust", 0, 0, 0.014, 0.44, 0.05, 0.008)
+    kc.rect_box("bunker_steel", 0, 0, 0.015, 0.22, 0.045, 0.008)
 
 
 def bunker_cell_b():
-    """4.0x4.0m vehicle convoy lane with double dashed amber striping and central steel grates."""
-    kc.rect_box("seam", 0, 0, -0.09, 4.0, 4.0, 0.14)  # top at -0.02
+    """4.0x4.0m military convoy lane with faded single dashed ochre stripe and rusted drainage grate."""
+    kc.rect_box("bunker_seam", 0, 0, -0.09, 4.0, 4.0, 0.14)  # top at -0.02
     for sx in (-1, 1):
         for sy in (-1, 1):
-            kc.bevel_box("concrete", sx * 1.28, sy * 0.98, -0.05, 1.36, 1.90, 0.10, 0.03)  # top at 0.0
-        # Double dashed amber convoy striping running along Y
-        for x_off in (1.52, 1.72):
-            for y_off in (-1.0, 1.0):
-                kc.rect_box("amber", sx * x_off, y_off, 0.004, 0.085, 1.25, 0.012)  # top at 0.010
-        # Trench edge curb rails and reflectors
-        kc.rect_box("iron", sx * 0.58, 0, -0.002, 0.08, 3.92, 0.036)  # top at 0.016
-        for sy in (-1, 1):
-            kc.rect_box("amber", sx * 0.58, sy * 1.40, 0.021, 0.06, 0.14, 0.012)  # top at 0.027
+            kc.bevel_box("bunker_slab", sx * 1.26, sy * 0.98, -0.05, 1.40, 1.92, 0.10, 0.025)
+        # Heavy rusted iron trench curb rails
+        kc.rect_box("bunker_gunmetal", sx * 0.56, 0, -0.002, 0.08, 3.94, 0.032)
 
-    # Central recessed drainage trench and steel grate slats
-    kc.rect_box("coal", 0, 0, -0.046, 1.18, 3.92, 0.06)  # top at -0.016
-    kc.rect_box("seam", 0, 0, -0.018, 0.08, 3.88, 0.04)  # top at 0.002
-    for sx in (-0.28, 0.28):
-        kc.rect_box("steel", sx, 0, -0.007, 0.05, 3.88, 0.020)  # top at 0.003
+    # Single muted worn ochre dashed military lane marking on one side (no saturated double stripes)
+    for y_off in (-1.05, 1.05):
+        kc.rect_box("bunker_ochre", -1.42, y_off, 0.003, 0.11, 1.15, 0.008)
+
+    # Central recessed industrial drainage trench & rusted iron grate slats
+    kc.rect_box("coal", 0, 0, -0.046, 1.12, 3.92, 0.06)
+    kc.rect_box("bunker_seam", 0, 0, -0.018, 0.08, 3.88, 0.04)
+    for sx in (-0.26, 0.26):
+        kc.rect_box("bunker_rust", sx, 0, -0.007, 0.05, 3.88, 0.018)
     for i in range(-5, 6):
-        kc.rect_box("iron", 0, i * 0.34, -0.004, 1.08, 0.11, 0.028)  # top at 0.010
+        kc.rect_box("bunker_gunmetal", 0, i * 0.34, -0.004, 1.02, 0.10, 0.024)
 
 
 def bunker_wall_long():
-    """4.0x0.50x1.75m DOUBLE-SIDED armored concrete wall."""
-    kc.bevel_box("seam", 0, 0, 0.14, 4.0, 0.52, 0.28, 0.03)  # z: 0.0 .. 0.28
-    kc.rect_box("slab", 0, 0, 0.96, 4.0, 0.42, 1.40)  # z: 0.26 .. 1.66
-    kc.bevel_box("iron", 0, 0, 1.67, 4.0, 0.52, 0.12, 0.025)  # z: 1.61 .. 1.73
-    kc.rect_box("steel", 0, 0, 1.735, 3.92, 0.16, 0.03)  # z: 1.72 .. 1.75
+    """4.0x0.56x2.45m DOUBLE-SIDED armored concrete bunker wall (~1.65x operator height)."""
+    # Heavy reinforced concrete plinth base (z: 0.0 .. 0.36)
+    kc.bevel_box("bunker_seam", 0, 0, 0.18, 4.0, 0.58, 0.36, 0.03)
+    # Main thick concrete bulkhead core (z: 0.34 .. 2.28)
+    kc.rect_box("bunker_slab_alt", 0, 0, 1.31, 4.0, 0.46, 1.94)
+    # Top armored steel parapet coping (z: 2.24 .. 2.45)
+    kc.bevel_box("bunker_gunmetal", 0, 0, 2.33, 4.0, 0.58, 0.18, 0.03)
+    kc.rect_box("bunker_steel", 0, 0, 2.43, 3.92, 0.22, 0.04)
 
-    # 3 steel buttress pillars with steel brackets on both faces
+    # 3 heavy vertical concrete/iron buttress ribs on both faces
     for x in (-1.72, 0.0, 1.72):
-        kc.bevel_box("iron", x, 0, 0.87, 0.30, 0.56, 1.70, 0.03)
+        kc.bevel_box("bunker_gunmetal", x, 0, 1.20, 0.34, 0.62, 2.36, 0.03)
         for sy in (-1, 1):
-            kc.rect_box("steel", x, sy * 0.29, 1.38, 0.16, 0.035, 0.22)
+            kc.rect_box("bunker_rust", x, sy * 0.315, 0.55, 0.20, 0.025, 0.28)
+            kc.rect_box("bunker_steel", x, sy * 0.318, 1.92, 0.18, 0.030, 0.24)
 
-    # Double-sided concrete bays with hazard stripe, seam underline, and louvered vents
+    # Double-sided recessed concrete bays with subtle low ochre stencil trim & rusted louver vents
     for bx in (-0.86, 0.86):
         for sy in (-1, 1):
-            kc.rect_box("concrete", bx, sy * 0.218, 1.00, 1.32, 0.032, 1.06)
-            kc.rect_box("amber", bx, sy * 0.238, 0.72, 1.30, 0.022, 0.11)
-            kc.rect_box("coal", bx, sy * 0.236, 0.62, 1.30, 0.016, 0.04)
-            kc.rect_box("coal", bx, sy * 0.242, 1.24, 0.88, 0.034, 0.28)
+            kc.rect_box("bunker_slab", bx, sy * 0.236, 1.32, 1.30, 0.034, 1.56)
+            # Subtle weathered low ochre safety band near base
+            kc.rect_box("bunker_ochre", bx, sy * 0.256, 0.52, 1.24, 0.016, 0.075)
+            kc.rect_box("bunker_seam", bx, sy * 0.254, 0.44, 1.24, 0.014, 0.035)
+            # Dark recessed intake louvers high on the wall
+            kc.rect_box("coal", bx, sy * 0.258, 1.72, 0.90, 0.036, 0.36)
             for k in (-1, 0, 1):
-                kc.rect_box("iron", bx, sy * 0.262, 1.24 + k * 0.075, 0.78, 0.024, 0.035)
+                kc.rect_box("bunker_gunmetal", bx, sy * 0.280, 1.72 + k * 0.095, 0.80, 0.024, 0.042)
 
 
 def bunker_gate_full():
-    """4.0x0.52x2.15m DOUBLE-SIDED armored blast door."""
-    kc.rect_box("coal", 0, 0, 1.04, 3.98, 0.44, 2.08)  # z: 0.0 .. 2.08
+    """4.0x0.58x2.65m DOUBLE-SIDED armored blast door with weathered steel leaves & alarm lamps."""
+    kc.rect_box("coal", 0, 0, 1.28, 3.98, 0.48, 2.56)
     for sx in (-1, 1):
-        # Stepped jamb pillars
-        kc.bevel_box("steel", sx * 1.78, 0, 1.05, 0.44, 0.56, 2.10, 0.035)
-        kc.rect_box("iron", sx * 1.56, 0, 1.02, 0.16, 0.48, 2.04)
+        # Heavy steel jamb pillars
+        kc.bevel_box("bunker_gunmetal", sx * 1.78, 0, 1.30, 0.46, 0.62, 2.60, 0.035)
+        kc.rect_box("bunker_rust", sx * 1.55, 0, 1.25, 0.16, 0.52, 2.50)
         for sy in (-1, 1):
-            for z in (0.45, 0.90, 1.35):
-                kc.rect_box("amber", sx * 1.78, sy * 0.292, z, 0.30, 0.032, 0.13)
-            # Split ribbed blast leaves
-            kc.rect_box("iron", sx * 0.75, sy * 0.228, 0.97, 1.44, 0.056, 1.94)
-            for z in (0.30, 0.75, 1.20, 1.65):
-                kc.rect_box("seam", sx * 0.75, sy * 0.262, z, 1.32, 0.032, 0.08)
-            kc.rect_box("amber", sx * 0.12, sy * 0.264, 0.97, 0.10, 0.036, 1.88)
+            for z in (0.55, 1.15, 1.75):
+                kc.rect_box("bunker_ochre", sx * 1.78, sy * 0.320, z, 0.28, 0.024, 0.11)
+            # Heavy ribbed armored blast leaves
+            kc.rect_box("bunker_gunmetal", sx * 0.75, sy * 0.248, 1.22, 1.44, 0.056, 2.40)
+            for z in (0.38, 0.92, 1.46, 2.00):
+                kc.rect_box("bunker_rust", sx * 0.75, sy * 0.282, z, 1.32, 0.030, 0.085)
+            kc.rect_box("bunker_ochre", sx * 0.11, sy * 0.284, 1.22, 0.08, 0.028, 2.30)
 
-    # Central lock box on both sides
+    # Central reinforced lock mechanism with red alarm indicator
     for sy in (-1, 1):
-        kc.box("black", 0, sy * 0.295, 0.98, 0.48, 0.11, 0.42)
-        kc.rect_box("red", 0, sy * 0.358, 1.04, 0.28, 0.028, 0.075)
-        kc.rect_box("amber", 0, sy * 0.358, 0.88, 0.22, 0.024, 0.055)
+        kc.box("black", 0, sy * 0.315, 1.24, 0.50, 0.11, 0.46)
+        kc.rect_box("red", 0, sy * 0.378, 1.31, 0.28, 0.026, 0.075)
+        kc.rect_box("bunker_ochre", 0, sy * 0.378, 1.13, 0.22, 0.022, 0.05)
 
-    # Top lintel & twin red overhead warning lamps
-    kc.rect_box("iron", 0, 0, 2.04, 4.0, 0.54, 0.14)  # z: 1.97 .. 2.11
+    # Heavy top lintel & twin crimson overhead warning lamps
+    kc.rect_box("bunker_gunmetal", 0, 0, 2.52, 4.0, 0.60, 0.18)
     for sx in (-0.65, 0.65):
-        kc.rect_box("coal", sx, 0, 2.10, 0.46, 0.34, 0.04)  # z: 2.08 .. 2.12
-        kc.rect_box("red", sx, 0, 2.13, 0.36, 0.22, 0.04)  # z: 2.11 .. 2.15
+        kc.rect_box("coal", sx, 0, 2.60, 0.46, 0.34, 0.05)
+        kc.rect_box("red", sx, 0, 2.63, 0.34, 0.20, 0.04)
         for sy in (-1, 1):
-            kc.rect_box("red", sx, sy * 0.282, 2.04, 0.46, 0.028, 0.075)
+            kc.rect_box("red", sx, sy * 0.312, 2.52, 0.42, 0.028, 0.075)
 
 
 def bunker_void():
-    """4.0x4.0m recessed industrial trench with exposed pipes, machinery, and beveled curb."""
-    kc.rect_box("black", 0, 0, -0.21, 4.0, 4.0, 0.10)  # z: -0.26 .. -0.16
+    """4.0x4.0m recessed industrial maintenance pit with rusted pipes and weathered concrete curb."""
+    kc.rect_box("black", 0, 0, -0.22, 4.0, 4.0, 0.10)
     for sy in (-1, 1):
-        kc.rect_box("coal", 0, sy * 0.75, -0.15, 3.20, 0.55, 0.04)  # top at -0.13
+        kc.rect_box("coal", 0, sy * 0.75, -0.15, 3.20, 0.55, 0.04)
 
-    # Exposed industrial pipes across trench
-    kc.limb("iron", (-1.75, -0.60, -0.07), (1.75, -0.60, -0.07), 0.14, 0.14, 8)
+    # Rusted industrial conduits across trench
+    kc.limb("bunker_gunmetal", (-1.75, -0.60, -0.07), (1.75, -0.60, -0.07), 0.14, 0.14, 8)
     for x in (-0.75, 0.75):
-        kc.limb("steel", (x - 0.05, -0.60, -0.07), (x + 0.05, -0.60, -0.07), 0.18, 0.18, 8)
-    kc.limb("copper", (-1.75, 0.45, -0.09), (1.75, 0.45, -0.09), 0.09, 0.09, 8)
-    kc.limb("iron", (0.70, -1.75, -0.11), (0.70, 1.75, -0.11), 0.08, 0.08, 8)
+        kc.limb("bunker_rust", (x - 0.05, -0.60, -0.07), (x + 0.05, -0.60, -0.07), 0.18, 0.18, 8)
+    kc.limb("bunker_rust", (-1.75, 0.45, -0.09), (1.75, 0.45, -0.09), 0.09, 0.09, 8)
+    kc.limb("bunker_gunmetal", (0.70, -1.75, -0.11), (0.70, 1.75, -0.11), 0.08, 0.08, 8)
 
-    # Recessed machinery blocks
-    kc.bevel_box("seam", -0.55, 0.35, -0.06, 0.92, 0.72, 0.22, 0.03)
-    kc.tube("steel", -0.55, 0.35, 0.07, 0.16, 0.06, 8)
-    kc.rect_box("amber", -0.55, -0.015, -0.03, 0.30, 0.03, 0.09)
-    kc.box("iron", 0.78, -0.25, -0.08, 0.68, 0.62, 0.18)
+    # Recessed rusted machinery blocks
+    kc.bevel_box("bunker_seam", -0.55, 0.35, -0.06, 0.92, 0.72, 0.22, 0.03)
+    kc.tube("bunker_steel", -0.55, 0.35, 0.07, 0.16, 0.06, 8)
+    kc.box("bunker_gunmetal", 0.78, -0.25, -0.08, 0.68, 0.62, 0.18)
 
-    # Raised beveled perimeter curb (top at 0.14) with butt-joined E/W rails & corner caps
+    # Weathered concrete perimeter curb without bright yellow stripes
     for sy in (-1, 1):
-        kc.bevel_box("concrete", 0, sy * 1.80, -0.01, 4.0, 0.40, 0.30, 0.035)
-        for sx in (-1, 1):
-            kc.rect_box("amber", sx * 0.82, sy * 1.80, 0.144, 0.56, 0.08, 0.014)
+        kc.bevel_box("bunker_slab_alt", 0, sy * 1.80, -0.01, 4.0, 0.40, 0.30, 0.035)
     for sx in (-1, 1):
-        kc.bevel_box("concrete", sx * 1.80, 0, -0.01, 0.40, 3.20, 0.30, 0.035)
+        kc.bevel_box("bunker_slab_alt", sx * 1.80, 0, -0.01, 0.40, 3.20, 0.30, 0.035)
         for sy in (-1, 1):
-            kc.rect_box("amber", sx * 1.80, sy * 0.82, 0.144, 0.08, 0.56, 0.014)
-            kc.rect_box("iron", sx * 1.76, sy * 1.76, 0.01, 0.44, 0.44, 0.30)  # top at 0.16, inset 0.02
+            kc.rect_box("bunker_gunmetal", sx * 1.76, sy * 1.76, 0.01, 0.44, 0.44, 0.30)
 
 
 def bunker_vehicle():
-    """Armored 4x4 tactical jeep (~2.15x1.46x1.39m), length along X, front +X, resting at z=0."""
-    # 4 ground wheels (radius 0.30, touching z = 0.0)
-    for sx in (-0.66, 0.66):
-        for sy in (-0.61, 0.61):
-            kc.wheel("coal", "steel", sx, sy, 0.30, 0.30, 0.24, sides=8)
-        kc.limb("iron", (sx, -0.60, 0.30), (sx, 0.60, 0.30), 0.055, 0.055, 6)
+    """Weathered armored military 4x4 jeep (2.45x1.64x1.54m), length along X, front +X, resting at z=0."""
+    # 4 heavy off-road wheels (radius 0.34, touching z = 0.0)
+    for sx in (-0.74, 0.74):
+        for sy in (-0.68, 0.68):
+            kc.wheel("coal", "bunker_steel", sx, sy, 0.34, 0.34, 0.26, sides=8)
+        kc.limb("bunker_rust", (sx, -0.66, 0.34), (sx, 0.66, 0.34), 0.06, 0.06, 6)
 
-    # Underbody chassis & bumpers
-    kc.rect_box("coal", 0, 0, 0.34, 1.88, 0.96, 0.16)
-    kc.rect_box("iron", 1.05, 0, 0.44, 0.14, 1.32, 0.16)
-    kc.rect_box("iron", -1.05, 0, 0.44, 0.12, 1.28, 0.15)
+    # Underbody chassis, rusted skid plate & heavy steel bumpers
+    kc.rect_box("coal", 0, 0, 0.38, 2.08, 1.06, 0.18)
+    kc.rect_box("bunker_gunmetal", 1.16, 0, 0.48, 0.16, 1.48, 0.18)
+    kc.rect_box("bunker_gunmetal", -1.16, 0, 0.48, 0.14, 1.44, 0.16)
 
-    # Chamfered olive hull, hood, and side skirts
-    kc.bevel_box("olive", -0.02, 0, 0.57, 2.02, 1.24, 0.34, 0.05)
-    kc.bevel_box("olive", 0.58, 0, 0.78, 0.80, 1.14, 0.14, 0.03)
+    # Chamfered tactical olive drab hull, hood, wheel arches & stowage skirts
+    kc.bevel_box("bunker_olive", -0.02, 0, 0.64, 2.24, 1.38, 0.38, 0.05)
+    kc.bevel_box("bunker_olive", 0.64, 0, 0.87, 0.90, 1.26, 0.16, 0.035)
     for sy in (-1, 1):
-        kc.rect_box("moss", 0, sy * 0.66, 0.58, 0.66, 0.12, 0.12)
-        kc.rect_box("ivory", -0.15, sy * 0.628, 0.60, 0.82, 0.018, 0.075)
-        kc.rect_box("amber", 1.00, sy * 0.38, 0.64, 0.04, 0.18, 0.12)
-        kc.rect_box("red", -1.036, sy * 0.42, 0.62, 0.03, 0.16, 0.09)
+        kc.rect_box("bunker_olive_dark", 0, sy * 0.72, 0.65, 0.78, 0.14, 0.14)
+        kc.rect_box("bunker_rust", -0.22, sy * 0.696, 0.54, 0.96, 0.018, 0.08)
+        # Blackout military headlights & muted taillights
+        kc.rect_box("bunker_steel", 1.11, sy * 0.42, 0.71, 0.04, 0.18, 0.12)
+        kc.rect_box("bunker_red", -1.14, sy * 0.46, 0.68, 0.03, 0.16, 0.09)
 
-    # Grille & ivory hood star/stripe
-    kc.rect_box("coal", 0.998, 0, 0.63, 0.03, 0.52, 0.22)
-    kc.rect_box("ivory", 0.62, 0, 0.854, 0.52, 0.08, 0.010)
-    kc.diamond("ivory", 0.62, 0, 0.858, 0.18, 0.18, 0.012)
+    # Armored radiator grille & worn military stencil star on hood
+    kc.rect_box("coal", 1.105, 0, 0.70, 0.035, 0.58, 0.24)
+    for k in (-2, -1, 0, 1, 2):
+        kc.rect_box("bunker_gunmetal", 1.124, k * 0.10, 0.70, 0.018, 0.04, 0.20)
+    kc.diamond("ivory", 0.68, 0, 0.956, 0.20, 0.20, 0.010)
 
-    # Armored rear cab bed & sidewalls
-    kc.rect_box("coal", -0.38, 0, 0.78, 0.92, 0.96, 0.10)
+    # Armored cab interior & side armor plates
+    kc.rect_box("coal", -0.42, 0, 0.86, 1.04, 1.06, 0.12)
     for sy in (-1, 1):
-        kc.rect_box("sage", -0.35, sy * 0.52, 0.90, 1.02, 0.10, 0.34)
+        kc.rect_box("bunker_olive_dark", -0.38, sy * 0.58, 0.99, 1.14, 0.12, 0.38)
 
-    # Angled dark glass windshield & steel roll cage
-    _rot_box("glass_blue", 0.17, 0, 0.98, 0.06, 1.04, 0.40, ry=-0.32)
+    # Angled dark reinforced windshield & heavy roll cage
+    _rot_box("coal", 0.19, 0, 1.09, 0.07, 1.16, 0.44, ry=-0.32)
+    _rot_box("glass_blue", 0.225, 0, 1.09, 0.02, 1.04, 0.34, ry=-0.32)
     for sy in (-1, 1):
-        kc.limb("olive", (0.23, sy * 0.55, 0.78), (0.10, sy * 0.55, 1.22), 0.045, 0.045, 6)
-        kc.limb("iron", (-0.88, sy * 0.54, 0.74), (-0.78, sy * 0.54, 1.24), 0.042, 0.042, 6)
-        kc.limb("iron", (-0.80, sy * 0.54, 1.24), (0.12, sy * 0.54, 1.24), 0.042, 0.042, 6)
-    kc.rect_box("olive", 0.10, 0, 1.22, 0.06, 1.16, 0.07)
+        kc.limb("bunker_olive_dark", (0.26, sy * 0.61, 0.86), (0.11, sy * 0.61, 1.35), 0.05, 0.05, 6)
+        kc.limb("bunker_gunmetal", (-0.98, sy * 0.60, 0.82), (-0.86, sy * 0.60, 1.37), 0.048, 0.048, 6)
+        kc.limb("bunker_gunmetal", (-0.88, sy * 0.60, 1.37), (0.13, sy * 0.60, 1.37), 0.048, 0.048, 6)
+    kc.rect_box("bunker_olive", 0.11, 0, 1.35, 0.07, 1.28, 0.08)
 
-    # Roof rack with flat spare wheel (top at ~1.39m)
-    kc.rect_box("iron", -0.34, 0, 1.24, 0.96, 1.10, 0.06)
-    kc.tube("coal", -0.40, 0, 1.32, 0.25, 0.11, 8)
-    kc.tube("steel", -0.40, 0, 1.33, 0.12, 0.12, 6)
+    # Roof rack with weathered spare tire & cargo box (top at ~1.54m)
+    kc.rect_box("bunker_gunmetal", -0.38, 0, 1.38, 1.08, 1.22, 0.07)
+    kc.tube("coal", -0.46, 0, 1.47, 0.30, 0.13, 8)
+    kc.tube("bunker_steel", -0.46, 0, 1.48, 0.14, 0.14, 6)
+    kc.bevel_box("bunker_olive_dark", -0.04, 0.32, 1.46, 0.36, 0.38, 0.14, 0.02)
 
 
 def bunker_cover():
-    """Military cargo pallet (~1.5x1.5x1.22m) with stacked crates, straps, and fuel barrel."""
-    # Wooden pallet base (z: 0.0 .. 0.135)
+    """Weathered military cargo pallet (1.56x1.56x1.32m) with olive ammo crates, dark steel straps & rusted drum."""
+    # Weathered timber pallet base (z: 0.0 .. 0.14)
     for sx in (-1, 0, 1):
-        kc.rect_box("wood", sx * 0.56, 0, 0.04, 0.14, 1.46, 0.08)
+        kc.rect_box("wood", sx * 0.60, 0, 0.045, 0.15, 1.54, 0.09)
     for i in range(-2, 3):
-        kc.rect_box("wood", 0, i * 0.30, 0.11, 1.46, 0.20, 0.05)
+        kc.rect_box("wood", 0, i * 0.32, 0.115, 1.54, 0.21, 0.05)
 
-    # Stacked beveled olive/sage ammo crates
-    kc.bevel_box("olive", -0.26, -0.08, 0.44, 0.86, 1.06, 0.61, 0.035)  # z: 0.135 .. 0.745
-    kc.rect_box("moss", -0.26, -0.08, 0.72, 0.90, 1.10, 0.07)
-    kc.bevel_box("sage", -0.28, -0.14, 0.98, 0.68, 0.72, 0.47, 0.03)  # z: 0.745 .. 1.215
-    kc.bevel_box("olive", -0.24, 0.56, 0.27, 0.48, 0.30, 0.27, 0.025)
+    # Stacked beveled weathered olive drab military crates
+    kc.bevel_box("bunker_olive", -0.28, -0.08, 0.47, 0.92, 1.12, 0.66, 0.035)
+    kc.rect_box("bunker_olive_dark", -0.28, -0.08, 0.77, 0.96, 1.16, 0.075)
+    kc.bevel_box("bunker_olive_dark", -0.30, -0.14, 1.05, 0.72, 0.76, 0.50, 0.03)
+    kc.bevel_box("bunker_olive", -0.25, 0.60, 0.29, 0.52, 0.32, 0.30, 0.025)
 
-    # Front latches & stencil label
-    kc.rect_box("iron", -0.26, -0.625, 0.62, 0.18, 0.03, 0.14)
-    kc.rect_box("iron", -0.28, -0.515, 0.98, 0.14, 0.03, 0.10)
-    kc.rect_box("ivory", -0.28, -0.14, 1.22, 0.22, 0.16, 0.012)
+    # Dark steel latches & muted stencil marking (NO bright yellow straps!)
+    kc.rect_box("bunker_gunmetal", -0.28, -0.66, 0.66, 0.18, 0.03, 0.15)
+    kc.rect_box("bunker_gunmetal", -0.30, -0.54, 1.05, 0.14, 0.03, 0.11)
+    kc.rect_box("ivory", -0.30, -0.14, 1.305, 0.24, 0.16, 0.010)
 
-    # Amber tie-down straps wrapping lower and upper crates
-    for y_pos in (-0.32, 0.04):
-        kc.rect_box("amber", -0.26, y_pos, 0.44, 0.91, 0.06, 0.64)  # top at 0.760 > lid 0.755
-        kc.rect_box("amber", -0.28, y_pos, 0.98, 0.73, 0.055, 0.49)
+    # Dark weathered iron tie-down bands
+    for y_pos in (-0.34, 0.04):
+        kc.rect_box("bunker_gunmetal", -0.28, y_pos, 0.47, 0.97, 0.055, 0.68)
+        kc.rect_box("bunker_gunmetal", -0.30, y_pos, 1.05, 0.77, 0.050, 0.52)
 
-    # Red/rag fuel barrel beside crates on +X side
-    kc.tube("rag", 0.42, 0.16, 0.575, 0.28, 0.88, 12)
-    kc.tube("red", 0.42, 0.16, 0.62, 0.286, 0.18, 12)
-    for z in (0.18, 0.42, 0.995):
-        kc.tube("coal", 0.42, 0.16, z, 0.295, 0.05, 12)
-    kc.tube("steel", 0.52, 0.20, 1.03, 0.055, 0.04, 6)
+    # Weathered dark red/rust fuel drum beside crates
+    kc.tube("bunker_rust", 0.46, 0.16, 0.61, 0.30, 0.94, 12)
+    kc.tube("bunker_red", 0.46, 0.16, 0.66, 0.306, 0.20, 12)
+    for z in (0.19, 0.45, 1.06):
+        kc.tube("coal", 0.46, 0.16, z, 0.315, 0.05, 12)
+    kc.tube("bunker_steel", 0.56, 0.20, 1.10, 0.055, 0.04, 6)
 
 
 def bunker_vent():
-    """1.2x1.2x0.08m recessed iron floor vent with angled louver slats and amber corner trim."""
-    kc.rect_box("black", 0, 0, 0.015, 1.06, 1.06, 0.03)  # pit bottom top at 0.03
+    """1.2x1.2x0.08m recessed rusted cast-iron floor grate."""
+    kc.rect_box("black", 0, 0, 0.015, 1.06, 1.06, 0.03)
     for sy in (-1, 1):
-        kc.rect_box("iron", 0, sy * 0.53, 0.0375, 1.18, 0.12, 0.075)
+        kc.rect_box("bunker_gunmetal", 0, sy * 0.53, 0.0375, 1.18, 0.12, 0.075)
     for sx in (-1, 1):
-        kc.rect_box("iron", sx * 0.53, 0, 0.0375, 0.12, 0.94, 0.075)
+        kc.rect_box("bunker_gunmetal", sx * 0.53, 0, 0.0375, 0.12, 0.94, 0.075)
         for sy in (-1, 1):
-            kc.rect_box("amber", sx * 0.50, sy * 0.50, 0.045, 0.20, 0.20, 0.070)  # top at 0.080, outer at 0.60
+            kc.rect_box("bunker_rust", sx * 0.50, sy * 0.50, 0.045, 0.20, 0.20, 0.070)
 
-    # Angled louver slats (rx = 0.38 keeps z strictly inside [0.018, 0.074])
     for i in range(-3, 4):
-        _rot_box("steel", 0, i * 0.13, 0.046, 0.94, 0.105, 0.018, rx=0.38)
-    kc.rect_box("coal", 0, 0, 0.044, 0.045, 0.94, 0.068)  # top at 0.078
+        _rot_box("bunker_steel", 0, i * 0.13, 0.046, 0.94, 0.105, 0.018, rx=0.38)
+    kc.rect_box("coal", 0, 0, 0.044, 0.045, 0.94, 0.068)
 
 
 # ---------------------------------------------------------------------------

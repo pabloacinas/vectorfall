@@ -201,166 +201,143 @@ def station_power():
 
 
 def station_supply():
-    """Military supply chest: open olive crate with brass cartridges, blue plate & green +."""
-    # Bottom skids
+    """Weathered military supply chest: open bunker_olive crate with brass cartridges, plate & +."""
     for sy in (-0.36, 0.36):
         kc.rect_box("coal", 0, sy, 0.05, 1.42, 0.14, 0.10)
 
-    # Main olive crate body + dark interior cavity floor
-    kc.bevel_box("olive", 0, 0, 0.34, 1.38, 0.90, 0.50, 0.03)
+    kc.bevel_box("bunker_olive", 0, 0, 0.34, 1.38, 0.90, 0.50, 0.03)
     kc.rect_box("coal", 0, 0, 0.595, 1.22, 0.74, 0.04)
 
-    # Upper perimeter rim walls framing the open bay (z=0.58..0.74)
-    kc.rect_box("olive", 0, -0.40, 0.66, 1.36, 0.10, 0.16)
-    kc.rect_box("olive", 0, 0.40, 0.66, 1.36, 0.10, 0.16)
-    kc.rect_box("olive", -0.63, 0, 0.66, 0.10, 0.70, 0.16)
-    kc.rect_box("olive", 0.63, 0, 0.66, 0.10, 0.70, 0.16)
+    kc.rect_box("bunker_olive_dark", 0, -0.40, 0.66, 1.36, 0.10, 0.16)
+    kc.rect_box("bunker_olive_dark", 0, 0.40, 0.66, 1.36, 0.10, 0.16)
+    kc.rect_box("bunker_olive_dark", -0.63, 0, 0.66, 0.10, 0.70, 0.16)
+    kc.rect_box("bunker_olive_dark", 0.63, 0, 0.66, 0.10, 0.70, 0.16)
 
-    # Iron reinforcement ribs & steel clasps
     for sx in (-0.48, 0.48):
-        kc.rect_box("iron", sx, -0.458, 0.41, 0.10, 0.03, 0.64)
-        kc.rect_box("iron", sx, 0.458, 0.41, 0.10, 0.03, 0.64)
-        kc.rect_box("steel", sx, -0.476, 0.62, 0.08, 0.025, 0.12)
+        kc.rect_box("bunker_gunmetal", sx, -0.458, 0.41, 0.10, 0.03, 0.64)
+        kc.rect_box("bunker_gunmetal", sx, 0.458, 0.41, 0.10, 0.03, 0.64)
+        kc.rect_box("bunker_steel", sx, -0.476, 0.62, 0.08, 0.025, 0.12)
 
-    # Inside contents: brass cartridges (left) & tilted blue armor plate (right)
     kc.rect_box("iron_dark", -0.28, -0.02, 0.63, 0.50, 0.44, 0.06)
     for row in (-0.12, 0.08):
         for col in (-0.41, -0.17):
             kc.tube("brass", col, row, 0.73, 0.052, 0.15, 6)
             kc.cone("copper", col, row, 0.835, 0.048, 0.014, 0.065, 6)
-    # Tilted perk_blue armor plate sitting in right half of crate
-    obar("perk_blue", (0.28, 0.18, 0.64), (0.28, -0.10, 0.90), 0.22, 0.055, up=(0, 0, 1))
-    obar("cyan", (0.28, 0.06, 0.77), (0.28, -0.02, 0.85), 0.14, 0.018, up=(0, 0, 1))
-    # Olive cloth pouch tuck
-    kc.rect_box("sage", 0.04, 0.16, 0.69, 0.18, 0.24, 0.14)
+    obar("bunker_steel", (0.28, 0.18, 0.64), (0.28, -0.10, 0.90), 0.22, 0.055, up=(0, 0, 1))
+    obar("perk_blue", (0.28, 0.06, 0.77), (0.28, -0.02, 0.85), 0.14, 0.018, up=(0, 0, 1))
+    kc.rect_box("bunker_olive_dark", 0.04, 0.16, 0.69, 0.18, 0.24, 0.14)
 
-    # Open hinged lid angled backward ~62 degrees + support stays
-    obar("olive", (0, 0.44, 0.73), (0, 0.84, 1.38), 0.70, 0.055, up=(0, 1, 0))
+    obar("bunker_olive", (0, 0.44, 0.73), (0, 0.84, 1.38), 0.70, 0.055, up=(0, 1, 0))
     for sx in (-0.64, 0.64):
-        obar("iron", (sx, 0.45, 0.73), (sx, 0.85, 1.38), 0.045, 0.065, up=(0, 1, 0))
-        obar("steel", (sx, 0.28, 0.72), (sx, 0.62, 1.04), 0.02, 0.02)
-    # Green + cross emblem on front face and facing camera inside open lid
+        obar("bunker_gunmetal", (sx, 0.45, 0.73), (sx, 0.85, 1.38), 0.045, 0.065, up=(0, 1, 0))
+        obar("bunker_steel", (sx, 0.28, 0.72), (sx, 0.62, 1.04), 0.02, 0.02)
     kc.rect_box("coal", 0, -0.458, 0.36, 0.44, 0.02, 0.44)
-    cross_emblem("supply_green", 0, -0.474, 0.36, 0.34, 0.10, 0.024, face="front")
-    # Inner lid green + (shifted cleanly out along lid inward normal (-0.852Y, +0.524Z))
+    cross_emblem("ivory", 0, -0.474, 0.36, 0.32, 0.09, 0.024, face="front")
     obar("coal", (0, 0.517, 1.006), (0, 0.657, 1.236), 0.22, 0.014, up=(0, 1, 0))
     obar("supply_green", (0, 0.515, 1.031), (0, 0.635, 1.221), 0.052, 0.015, up=(0, 1, 0))
     obar("supply_green", (-0.15, 0.562, 1.132), (0.15, 0.562, 1.132), 0.052, 0.015, up=(0, 1, 0))
 
 
 def station_workbench():
-    """Attachment bench: steel frame, bench_orange worktop & visor hood, wrench silhouette."""
-    # Four heavy steel legs + footpads
+    """Attachment bench: weathered steel frame, muted ochre/rust worktop & visor hood, wrench silhouette."""
     for sx in (-0.68, 0.68):
         for sy in (-0.42, 0.42):
             kc.rect_box("coal", sx, sy, 0.38, 0.10, 0.10, 0.76)
-            kc.rect_box("iron", sx, sy, 0.03, 0.16, 0.16, 0.06)
+            kc.rect_box("bunker_gunmetal", sx, sy, 0.03, 0.16, 0.16, 0.06)
 
-    # Lower utility shelf + parts bin
     kc.rect_box("iron_dark", 0, 0, 0.22, 1.38, 0.80, 0.06)
-    kc.rect_box("olive", -0.34, -0.02, 0.35, 0.44, 0.46, 0.20)
-    kc.rect_box("bench_orange", 0.38, -0.04, 0.32, 0.34, 0.40, 0.14)
+    kc.rect_box("bunker_olive", -0.34, -0.02, 0.35, 0.44, 0.46, 0.20)
+    kc.rect_box("bunker_rust", 0.38, -0.04, 0.32, 0.34, 0.40, 0.14)
 
-    # Front modesty apron backing panel with bright bench_orange wrench emblem
     kc.rect_box("coal", 0, -0.38, 0.56, 1.28, 0.05, 0.34)
-    wrench_icon("bench_orange", 0, -0.415, 0.56, 0.66, 0.20, 0.032, face="front")
+    wrench_icon("bunker_ochre", 0, -0.415, 0.56, 0.66, 0.20, 0.032, face="front")
 
-    # Thick bench_orange worktop
-    kc.bevel_box("bench_orange", 0, 0, 0.81, 1.54, 1.00, 0.12, 0.03)
-    kc.rect_box("coal", 0, -0.506, 0.81, 1.52, 0.024, 0.05)
+    kc.bevel_box("bunker_gunmetal", 0, 0, 0.81, 1.54, 1.00, 0.12, 0.03)
+    kc.rect_box("bunker_ochre", 0, -0.506, 0.81, 1.52, 0.024, 0.05)
 
-    # Worktop props: large recognizable wrench + gun barrel/clamp + small amber tray
-    wrench_icon("steel", -0.24, -0.26, 0.89, 0.64, 0.18, 0.035, face="top")
+    wrench_icon("bunker_steel", -0.24, -0.26, 0.89, 0.64, 0.18, 0.035, face="top")
     kc.rect_box("coal", 0.42, -0.14, 0.90, 0.38, 0.14, 0.06)
-    kc.limb("iron", (0.28, -0.14, 0.95), (0.64, -0.14, 0.95), 0.028, 0.024, 6)
-    kc.rect_box("amber", 0.44, 0.16, 0.91, 0.28, 0.18, 0.08)
+    kc.limb("bunker_gunmetal", (0.28, -0.14, 0.95), (0.64, -0.14, 0.95), 0.028, 0.024, 6)
+    kc.rect_box("bunker_ochre", 0.44, 0.16, 0.91, 0.28, 0.18, 0.08)
 
-    # Rear pegboard/tool rack wall & side steel uprights
     for sx in (-0.68, 0.68):
-        kc.rect_box("iron", sx, 0.42, 1.14, 0.09, 0.09, 0.62)
+        kc.rect_box("bunker_gunmetal", sx, 0.42, 1.14, 0.09, 0.09, 0.62)
     kc.rect_box("coal", 0, 0.40, 1.12, 1.32, 0.06, 0.54)
-    kc.rect_box("steel", -0.36, 0.355, 1.16, 0.04, 0.02, 0.30)
-    kc.rect_box("red", -0.36, 0.355, 1.24, 0.065, 0.028, 0.11)
-    kc.rect_box("steel", -0.18, 0.355, 1.14, 0.04, 0.02, 0.26)
-    kc.rect_box("bench_orange", 0.24, 0.355, 1.12, 0.44, 0.025, 0.16)
+    kc.rect_box("bunker_steel", -0.36, 0.355, 1.16, 0.04, 0.02, 0.30)
+    kc.rect_box("bunker_red", -0.36, 0.355, 1.24, 0.065, 0.028, 0.11)
+    kc.rect_box("bunker_steel", -0.18, 0.355, 1.14, 0.04, 0.02, 0.26)
+    kc.rect_box("bunker_ochre", 0.24, 0.355, 1.12, 0.44, 0.025, 0.16)
 
-    # Angled bench_orange visor hood at top + under-hood task lamp
-    obar("bench_orange", (0, 0.46, 1.48), (0, -0.14, 1.38), 0.77, 0.045, up=(0, 0, 1))
+    obar("bunker_gunmetal", (0, 0.46, 1.48), (0, -0.14, 1.38), 0.77, 0.045, up=(0, 0, 1))
     kc.rect_box("coal", 0, -0.155, 1.38, 1.54, 0.035, 0.09)
     kc.rect_box("light", 0, 0.12, 1.38, 1.10, 0.10, 0.03)
-    wrench_icon("coal", 0, 0.16, 1.505, 0.72, 0.20, 0.03, face="top")
+    wrench_icon("bunker_ochre", 0, 0.16, 1.505, 0.72, 0.20, 0.03, face="top")
 
 
 def station_pap():
     """Pack-a-Punch forge: obsidian machine, violet energy chamber, 3 >>> chevrons."""
-    # Heavy stepped obsidian plinth
     kc.box("pap_dark", 0, 0, 0.13, 1.56, 1.22, 0.26)
     for sx in (-0.68, 0.68):
         kc.rect_box("coal", sx, -0.54, 0.14, 0.18, 0.16, 0.26)
 
-    # Lower front pedestal housing + 3 glowing violet chevrons
     kc.box("coal", 0, 0.04, 0.46, 1.40, 1.04, 0.42)
     for i in (-1, 0, 1):
         chevron_emblem("pap_violet", i * 0.34, -0.495, 0.44, 0.24, 0.22, 0.055, 0.03, face="front")
 
-    # Left & right thick forged buttress pillars flanking open violet energy chamber
     for sx in (-0.54, 0.54):
         kc.box("coal", sx, 0.04, 0.94, 0.32, 0.98, 0.56)
         kc.rect_box("pap_violet", sx, -0.462, 0.94, 0.08, 0.025, 0.42)
-        kc.rect_box("iron", sx * 1.28, 0.04, 0.94, 0.08, 0.68, 0.44)
+        kc.rect_box("bunker_gunmetal", sx * 1.28, 0.04, 0.94, 0.08, 0.68, 0.44)
 
-    # Central recessed energy chamber backplate + glowing violet crystal & feed anvil
     kc.rect_box("pap_dark", 0, 0.32, 0.94, 0.78, 0.38, 0.56)
     kc.rect_box("iron_dark", 0, -0.10, 0.72, 0.68, 0.58, 0.10)
     kc.rect_box("pap_violet", 0, -0.12, 0.78, 0.56, 0.14, 0.03)
     kc.diamond("pap_violet", 0, -0.02, 0.98, 0.18, 0.14, 0.20)
     kc.diamond("ice", 0, -0.16, 0.98, 0.06, 0.04, 0.09)
 
-    # Heavy overhanging top marquee header + twin exhaust capacitors
     kc.bevel_box("pap_dark", 0, -0.02, 1.42, 1.50, 0.98, 0.38, 0.04)
     kc.rect_box("coal", 0, -0.02, 1.63, 1.38, 0.84, 0.06)
     for sx in (-0.58, 0.58):
-        kc.tube("iron", sx, 0.32, 1.70, 0.12, 0.18, 6)
+        kc.tube("bunker_gunmetal", sx, 0.32, 1.70, 0.12, 0.18, 6)
         kc.tube("pap_violet", sx, 0.32, 1.80, 0.105, 0.04, 6)
 
-    # 3 prominent bright pap_violet chevron bars >>> on front header AND roof top
     for i in (-1, 0, 1):
         chevron_emblem("pap_violet", i * 0.36, -0.525, 1.42, 0.26, 0.24, 0.06, 0.032, face="front")
         chevron_emblem("pap_violet", i * 0.36, -0.02, 1.668, 0.26, 0.42, 0.075, 0.028, face="top")
 
 
 def station_perk():
-    """Tall retro-tactical perk dispenser (~1.94m): perk_blue cabinet, glowing screen & marquee."""
-    # Heavy chamfered perk_blue base plinth
-    kc.bevel_box("perk_blue", 0, 0, 0.14, 1.18, 0.98, 0.28, 0.045)
+    """Weathered military tactical perk dispenser (~1.94m): dark olive/gunmetal cabinet & focused green display."""
+    # Heavy weathered steel base plinth
+    kc.bevel_box("bunker_gunmetal", 0, 0, 0.14, 1.18, 0.98, 0.28, 0.045)
     kc.rect_box("coal", 0, -0.495, 0.10, 0.88, 0.025, 0.08)
 
-    # Main tall chamfered cabinet
-    kc.bevel_box("coal", 0, 0.02, 0.92, 1.06, 0.86, 1.28, 0.04)
-    # Corner perk_blue vertical trim pilasters
+    # Main tall armored olive cabinet
+    kc.bevel_box("bunker_olive_dark", 0, 0.02, 0.92, 1.06, 0.86, 1.28, 0.04)
+    # Corner gunmetal vertical pilasters
     for sx in (-0.50, 0.50):
-        kc.rect_box("perk_blue", sx, -0.39, 0.92, 0.09, 0.09, 1.24)
+        kc.rect_box("bunker_gunmetal", sx, -0.39, 0.92, 0.09, 0.09, 1.24)
         for sz in (0.64, 0.82, 1.00):
-            kc.rect_box("steel", sx * 1.06, 0.04, sz, 0.03, 0.44, 0.05)
+            kc.rect_box("bunker_steel", sx * 1.06, 0.04, sz, 0.03, 0.44, 0.05)
 
-    # Lower dispense bay with twin glowing perk bottles inside
-    kc.rect_box("steel", 0, -0.422, 0.49, 0.72, 0.06, 0.30)
+    # Lower dispense bay with twin canisters inside
+    kc.rect_box("bunker_steel", 0, -0.422, 0.49, 0.72, 0.06, 0.30)
     kc.rect_box("black", 0, -0.456, 0.48, 0.60, 0.025, 0.22)
-    kc.tube("perk_blue", -0.14, -0.445, 0.45, 0.055, 0.13, 6)
-    kc.tube("amber", 0.14, -0.445, 0.45, 0.055, 0.13, 6)
+    kc.tube("supply_green", -0.14, -0.445, 0.45, 0.055, 0.13, 6)
+    kc.tube("bunker_ochre", 0.14, -0.445, 0.45, 0.055, 0.13, 6)
 
-    # Central glowing cyan/blue front display screen with shield/plus motif
-    kc.rect_box("steel", 0, -0.425, 1.08, 0.78, 0.055, 0.62)
-    kc.rect_box("perk_blue", 0, -0.456, 1.08, 0.68, 0.025, 0.52)
-    kc.rect_box("cyan", 0, -0.472, 1.08, 0.54, 0.018, 0.38)
-    cross_emblem("ice", 0, -0.486, 1.08, 0.24, 0.07, 0.016, face="front")
+    # Central illuminated tactical display screen (focused glow, NOT glowing whole cabinet)
+    kc.rect_box("bunker_gunmetal", 0, -0.425, 1.08, 0.78, 0.055, 0.62)
+    kc.rect_box("coal", 0, -0.456, 1.08, 0.68, 0.025, 0.52)
+    kc.rect_box("supply_green", 0, -0.472, 1.08, 0.52, 0.018, 0.36)
+    cross_emblem("ivory", 0, -0.486, 1.08, 0.24, 0.07, 0.016, face="front")
 
-    # Upper illuminated marquee header crown (z=1.56..1.90, crest to 1.94)
-    kc.bevel_box("perk_blue", 0, -0.02, 1.72, 1.18, 0.98, 0.32, 0.04)
+    # Upper dark olive armored crown with narrow status light bar & steel roof vent
+    kc.bevel_box("bunker_olive", 0, -0.02, 1.72, 1.18, 0.98, 0.32, 0.04)
     kc.rect_box("coal", 0, -0.52, 1.72, 1.00, 0.04, 0.20)
-    kc.rect_box("cyan", 0, -0.545, 1.72, 0.88, 0.022, 0.13)
-    kc.rect_box("ice", 0, -0.56, 1.72, 0.62, 0.014, 0.055)
-    kc.bevel_box("cyan", 0, -0.02, 1.905, 0.84, 0.62, 0.07, 0.02)
+    kc.rect_box("supply_green", 0, -0.545, 1.72, 0.78, 0.020, 0.10)
+    kc.bevel_box("bunker_gunmetal", 0, -0.02, 1.905, 0.88, 0.66, 0.07, 0.02)
+    kc.rect_box("supply_green", 0, -0.02, 1.942, 0.46, 0.14, 0.014)
 
 
 def station_box():

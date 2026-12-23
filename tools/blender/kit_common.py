@@ -40,6 +40,11 @@ PALETTE = dict(
     crimson="cc2020", officer="3c352d", copper="b86b3a",
     wood="5c4028", glass_blue="36748f", shield_gray="343f47",
     hound_flesh="6e3a32", gunmetal="2f363c", white="f2f5f7",
+    # Weathered military Búnker 17 PBR-tinted tones (desaturated concrete/olive/rust)
+    bunker_slab="7b7870", bunker_slab_alt="6b6860", bunker_seam="2c2b27",
+    bunker_rust="5e4030", bunker_ochre="9e7e34", bunker_olive="4b5539",
+    bunker_olive_dark="343b28", bunker_gunmetal="3a3f3e", bunker_steel="686f6a",
+    bunker_red="a62d24",
 )
 
 RGB = {key: bytes(round(255 * (v / 255) ** 2.2) for v in bytes.fromhex(value)) for key, value in PALETTE.items()}
@@ -256,8 +261,15 @@ def motion(clip, joint, t, style):
     return (.30 if joint == "Rifle" else .13) * attack
 
 
-def export(name, kit="bunker", anim_style=None):
-    """Narrow glTF 2.0 profile: flat normals, linear RGBA8 vertex colors, 28 bytes/vertex, root pivots."""
+def export(name, kit="bunker", anim_style=None, uv_scale=None, bake_ao=None):
+    """glTF 2.0 exporter: stride 28 for legacy lab kits, stride 36 (+TEXCOORD_0 box UVs & ground AO) for full-game kits."""
+    emit_uv = kit not in ("bunker", "helix")
+    if uv_scale is None:
+        uv_scale = 0.25 if ("cell_" in name or "wall_long" in name or "gate_full" in name or "void" in name) else 0.50
+    if bake_ao is None:
+        bake_ao = kit in ("map_bunker", "stations")
+    stride = 36 if emit_uv else 28
+
     binary = bytearray()
     nodes, meshes, views, accessors = [], [], [], []
     doc = dict(
@@ -296,16 +308,39 @@ def export(name, kit="bunker", anim_style=None):
         mesh.calc_loop_triangles()
         start = len(binary)
         coords = [yup(v.co - origin) for v in mesh.vertices]
+        world_coords = [yup(v.co) for v in mesh.vertices]
         for tri in mesh.loop_triangles:
             face = tri.polygon_index
             n = yup(tri.normal)
-            color = RGB[cols[face]]
+            nx, ny, nz = abs(n[0]), abs(n[1]), abs(n[2])
+            base_col = RGB[cols[face]]
             for vi in tri.vertices:
-                binary.extend(struct.pack("<6f3sB", *coords[vi], *n, color, 255))
+                wx, wy, wz = world_coords[vi]
+                if bake_ao:
+                    # Subtle baked contact darkening near floor (y in [0, 0.45]) on walls/props & recessed pits (y < -0.01)
+                    if wy < -0.015:
+                        ao = 0.72
+                    elif ny < 0.70 and wy < 0.48:
+                        ao = 0.76 + 0.24 * max(0.0, wy / 0.48)
+                    else:
+                        ao = 1.0
+                    color = bytes(max(0, min(255, round(ch * ao))) for ch in base_col)
+                else:
+                    color = base_col
+                if emit_uv:
+                    if ny >= nx and ny >= nz:
+                        u, v = wx * uv_scale + 0.5, wz * uv_scale + 0.5
+                    elif nx >= nz:
+                        u, v = wz * uv_scale + 0.5, wy * uv_scale
+                    else:
+                        u, v = wx * uv_scale + 0.5, wy * uv_scale
+                    binary.extend(struct.pack("<6f3sB2f", *coords[vi], *n, color, 255, u, v))
+                else:
+                    binary.extend(struct.pack("<6f3sB", *coords[vi], *n, color, 255))
         count = len(mesh.loop_triangles) * 3
         triangles += count // 3
         idx = len(views)
-        views.append(dict(buffer=0, byteOffset=start, byteLength=count * 28, byteStride=28, target=34962))
+        views.append(dict(buffer=0, byteOffset=start, byteLength=count * stride, byteStride=stride, target=34962))
         attr = dict(
             POSITION=accessor(
                 idx, count, "VEC3",
@@ -315,6 +350,8 @@ def export(name, kit="bunker", anim_style=None):
             NORMAL=accessor(idx, count, "VEC3", 12),
             COLOR_0=accessor(idx, count, "VEC4", 24, 5121, normalized=True),
         )
+        if emit_uv:
+            attr["TEXCOORD_0"] = accessor(idx, count, "VEC2", 28)
         nodes.append(dict(name=joint, mesh=len(meshes), translation=yup(origin)))
         meshes.append(dict(name=joint, primitives=[dict(attributes=attr, mode=4)]))
         bpy.data.meshes.remove(mesh)
