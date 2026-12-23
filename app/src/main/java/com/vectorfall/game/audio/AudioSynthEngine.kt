@@ -34,7 +34,10 @@ enum class SfxType {
     PACK_A_PUNCH,
     TESLA_ZAP,
     NUKE_DROP,
-    TELEPORT
+    TELEPORT,
+    RELOAD_START,
+    RELOAD_DONE,
+    KNIFE_SLASH
 }
 
 /**
@@ -149,6 +152,9 @@ class AudioSynthEngine {
         sfxBank[SfxType.TESLA_ZAP] = synthTeslaZap(0.22f, 0.46f)
         sfxBank[SfxType.NUKE_DROP] = synthBomb(1.05f, 0.85f)
         sfxBank[SfxType.TELEPORT] = synthSweep(0.35f, 160f, 1850f, 0.50f)
+        sfxBank[SfxType.RELOAD_START] = synthReloadStart(0.18f, 0.62f)
+        sfxBank[SfxType.RELOAD_DONE] = synthReloadDone(0.24f, 0.72f)
+        sfxBank[SfxType.KNIFE_SLASH] = synthKnifeSlash(0.14f, 0.58f)
     }
 
     fun start() {
@@ -651,6 +657,70 @@ class AudioSynthEngine {
             val env = exp(-u * 5.2).toFloat()
             val crackle = if (sin(phase) > 0) 0.6f else -0.6f
             out[i] = (crackle * 0.6f + (rng.nextFloat() * 2f - 1f) * 0.4f) * env * amp
+        }
+        return out
+    }
+
+    /** Crisp mechanical mag-release click + magazine slide-out. */
+    private fun synthReloadStart(durSec: Float, amp: Float): FloatArray {
+        val n = (sampleRate * durSec).toInt()
+        val out = FloatArray(n)
+        val rng = Random(141)
+        var p1 = 0.0
+        var p2 = 0.0
+        for (i in 0 until n) {
+            val u = i.toFloat() / n
+            val click1 = if (u < 0.22f) exp(-u * 28.0).toFloat() else 0f
+            val slide = if (u in 0.25f..0.92f) sin(((u - 0.25f) / 0.67f) * PI).toFloat() * 0.48f else 0f
+            p1 += 2.0 * PI * (1850.0 - u * 420.0) / sampleRate
+            p2 += 2.0 * PI * (620.0 - u * 260.0) / sampleRate
+            val noise = (rng.nextFloat() * 2f - 1f)
+            val s = (sin(p1).toFloat() * 0.55f + noise * 0.45f) * click1 +
+                (sin(p2).toFloat() * 0.45f + noise * 0.55f) * slide
+            out[i] = s.coerceIn(-1f, 1f) * amp
+        }
+        return out
+    }
+
+    /** Tactile magazine seat thud + metallic bolt/slide rack clack. */
+    private fun synthReloadDone(durSec: Float, amp: Float): FloatArray {
+        val n = (sampleRate * durSec).toInt()
+        val out = FloatArray(n)
+        val rng = Random(253)
+        var pLow = 0.0
+        var pHi = 0.0
+        for (i in 0 until n) {
+            val u = i.toFloat() / n
+            // Mag seat thud (0.00..0.32)
+            val thudEnv = if (u < 0.32f) exp(-u * 18.0).toFloat() else 0f
+            // Bolt/slide metallic clack (0.42..0.95)
+            val clackU = (u - 0.42f).coerceAtLeast(0f)
+            val clackEnv = if (u >= 0.42f) exp(-clackU * 14.0).toFloat() else 0f
+            pLow += 2.0 * PI * (240.0 + u * 80.0) / sampleRate
+            pHi += 2.0 * PI * (2150.0 + clackU * 900.0) / sampleRate
+            val noise = rng.nextFloat() * 2f - 1f
+            val thud = (sin(pLow).toFloat() * 0.72f + noise * 0.28f) * thudEnv
+            val clack = (sin(pHi).toFloat() * 0.48f + sin(pHi * 1.62).toFloat() * 0.28f + noise * 0.42f) * clackEnv
+            out[i] = (thud * 0.85f + clack).coerceIn(-1f, 1f) * amp
+        }
+        return out
+    }
+
+    /** Crisp melee blade whoosh + metallic steel ring. */
+    private fun synthKnifeSlash(durSec: Float, amp: Float): FloatArray {
+        val n = (sampleRate * durSec).toInt()
+        val out = FloatArray(n)
+        val rng = Random(317)
+        var pSteel = 0.0
+        var lp = 0f
+        for (i in 0 until n) {
+            val u = i.toFloat() / n
+            val env = sin(u * PI).toFloat() * exp(-u * 2.2).toFloat()
+            val white = rng.nextFloat() * 2f - 1f
+            lp += (white - lp) * (0.22f + u * 0.48f)
+            pSteel += 2.0 * PI * (2400.0 - u * 1100.0) / sampleRate
+            val s = (white - lp) * 0.75f + sin(pSteel).toFloat() * 0.30f * exp(-u * 5.0).toFloat()
+            out[i] = s.coerceIn(-1f, 1f) * env * amp
         }
         return out
     }

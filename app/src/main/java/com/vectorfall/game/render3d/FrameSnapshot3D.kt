@@ -48,6 +48,7 @@ internal class FrameSnapshot3D {
         var vx = 0f; var vy = 0f
         var radius = 6f; var color = 0; var isWonder = false
         var isPap = false; var isExplosive = false
+        var isLauncher = false; var lifeRatio = 1f
         var incendiary = false; var shotgun = false; var pierce = 0
     }
 
@@ -221,6 +222,8 @@ internal class FrameSnapshot3D {
                 d.vx = b.vel.x; d.vy = b.vel.y
                 d.radius = b.radius; d.color = b.color; d.isWonder = b.isWonder
                 d.isPap = b.isPackAPunched; d.isExplosive = b.explosionRadius > 0f
+                d.isLauncher = b.dangerous
+                d.lifeRatio = (b.life / 1.6f).coerceIn(0f, 1f)
                 d.incendiary = b.incendiary; d.shotgun = b.shotgun; d.pierce = b.pierceLeft
             }
         }
@@ -307,13 +310,12 @@ internal class FrameSnapshot3D {
         }
 
         fallenCount = 0
-        if (quality > 0) {
-            for (t in engine.aftermath.fallen) {
-                val age = time - t.start
-                if (age in 0f..5f && fallenCount < fallen.size) {
-                    val d = fallen[fallenCount++]
-                    d.x = t.pos.x; d.y = t.pos.y; d.angle = t.angle; d.age = age; d.size = t.size; d.row = t.row
-                }
+        val maxFallenAge = if (quality == 0) 3.0f else 5.0f
+        for (t in engine.aftermath.fallen) {
+            val age = time - t.start
+            if (age in 0f..maxFallenAge && fallenCount < fallen.size) {
+                val d = fallen[fallenCount++]
+                d.x = t.pos.x; d.y = t.pos.y; d.angle = t.angle; d.age = age; d.size = t.size; d.row = t.row
             }
         }
 

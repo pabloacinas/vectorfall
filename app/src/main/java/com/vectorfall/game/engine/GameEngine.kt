@@ -1012,26 +1012,38 @@ class GameEngine(context: Context) {
 
 
         val gun = player.activeWeapon
-        if (gun.tickReload(dt,input.reloadRequested,player.hasPerk(PerkType.SPEED_FLUX))) {
+        val wasReloading = gun.reload > 0f
+        val finishedReload = gun.tickReload(dt, input.reloadRequested && !player.needsKnife, player.hasPerk(PerkType.SPEED_FLUX))
+        if (!wasReloading && gun.reload > 0f) {
+            audio.play(SfxType.RELOAD_START, 0.72f, 0.04f, if (gun.id == WeaponId.FRACTAL_SHOTGUN) 1.15f else 1.0f)
+        }
+        if (finishedReload) {
             training.reloaded = true
-            audio.play(SfxType.PICKUP,0.4f)
+            audio.play(SfxType.RELOAD_DONE, 0.80f, 0.04f, if (gun.id == WeaponId.FRACTAL_SHOTGUN) 1.18f else 1.0f)
         }
         if (input.bombRequested && (training.step == 0 || training.step == 5 || training.waveStarted)) throwGrenade()
-        if (input.isFiring && !input.aiming && !input.bombRequested && player.fireCooldown.isReady &&
+        val knifeTriggered = player.needsKnife && (input.isFiring || input.reloadRequested)
+        if ((knifeTriggered || (input.isFiring && !input.aiming && !input.bombRequested)) && player.fireCooldown.isReady &&
             (training.step == 0 || training.step == 2 || training.waveStarted)) {
             if (player.needsKnife) {
-                val x = player.pos.x + cos(player.aimAngle)*56f
-                val y = player.pos.y + sin(player.aimAngle)*56f
-                spawnRing(x,y,0xffffdd99.toInt(),0.18f,8f,58f)
-                var struck = false
-                enemies.forEachActive { i,e ->
-                    if (!struck && hypot(e.pos.x-x,e.pos.y-y) < 58f+e.radius &&
-                        map.segmentHitsWallAxis(player.pos.x,player.pos.y,e.pos.x,e.pos.y) == 0) {
-                        struck = true
-                        damageEnemy(i,e,85f,x,y,false,true)
+                val x = player.pos.x + cos(player.aimAngle) * 52f
+                val y = player.pos.y + sin(player.aimAngle) * 52f
+                player.muzzleFlashTimer = 0.14f
+                audio.play(SfxType.KNIFE_SLASH, 0.78f, 0.08f)
+                spawnRing(x, y, 0xffffdd99.toInt(), 0.20f, 12f, 76f)
+                var struck = 0
+                enemies.forEachActive { i, e ->
+                    if (struck < 2 && hypot(e.pos.x - x, e.pos.y - y) < 74f + e.radius &&
+                        map.segmentHitsWallAxis(player.pos.x, player.pos.y, e.pos.x, e.pos.y) == 0) {
+                        struck++
+                        damageEnemy(i, e, 95f, e.pos.x, e.pos.y, true, true)
                     }
                 }
-                player.fireCooldown.forceStart(0.52f)
+                if (struck > 0) {
+                    addShake(0.08f)
+                    haptics.lightTap()
+                }
+                player.fireCooldown.forceStart(0.42f)
             } else if (gun.magazine > 0 && (gun.reload == 0f || gun.id == WeaponId.FRACTAL_SHOTGUN)) {
                 gun.reload = 0f
                 gun.magazine--
@@ -1081,9 +1093,12 @@ class GameEngine(context: Context) {
         player.muzzleFlashTimer = 0.055f
 
         field.play(w.ordinal, 0.8f, rate = w.shootPitch * if (slot.packAPunched) 1.12f else 1f)
+        if (w == WeaponId.PLASMA_LAUNCHER) {
+            audio.play(SfxType.SHOOT_HEAVY, 0.65f, 0.05f, 0.72f)
+        }
         if (!w.isWonderWeapon) aftermath.eject(player, runElapsedSec)
         if (w == WeaponId.HYPERION_RAILGUN || w == WeaponId.FRACTAL_SHOTGUN || w == WeaponId.PLASMA_LAUNCHER)
-            addShake(if (w == WeaponId.HYPERION_RAILGUN) 0.14f else 0.09f)
+            addShake(if (w == WeaponId.HYPERION_RAILGUN) 0.14f else 0.11f)
     }
 
     class Grenade(val x: Float,val y: Float,val originX: Float,val originY: Float,val radius: Float,var fuse: Float = 1.2f)
@@ -1389,31 +1404,29 @@ class GameEngine(context: Context) {
                 }
 
                 EnemyType.BOMBER -> {
-                    val pull = if (dist > 260f) 1f else -0.45f
-                    e.vel.x += (dirX * e.speed * pull - e.vel.x) * (dt * 2.5f).coerceAtMost(1f)
-                    e.vel.y += (dirY * e.speed * pull - e.vel.y) * (dt * 2.5f).coerceAtMost(1f)
-                    e.angle += dt * 1.4f
-
-                    e.aiTimer -= dt
-                    if (e.aiTimer <= 0f) {
-                        e.aiTimer = 2.85f
-                        val m = mines.obtain()
-                        m?.init(e.pos.x, e.pos.y)
-                    }
+                    // Volatile melee rusher: sprints directly into close quarters and detonates on death
+                    e.vel.x += (dirX * e.speed * 1.15f - e.vel.x) * (dt * 3.8f).coerceAtMost(1f)
+                    e.vel.y += (dirY * e.speed * 1.15f - e.vel.y) * (dt * 3.8f).coerceAtMost(1f)
+                    e.angle = toPlayerAngle
                 }
 
                 EnemyType.BRUTE -> {
-                    // Armored Panzer-style juggernaut: steady march + periodic radial shockwave slam
+                    // Armored juggernaut: steady march + telegraphed close-range seismic ground slam (strictly melee)
                     e.vel.x += (dirX * e.speed - e.vel.x) * (dt * 2.8f).coerceAtMost(1f)
                     e.vel.y += (dirY * e.speed - e.vel.y) * (dt * 2.8f).coerceAtMost(1f)
-                    e.angle += dt * 0.9f
+                    e.angle = toPlayerAngle
                     e.aiTimer -= dt
-                    if (e.aiTimer <= 0f && dist < 560f) {
-                        e.aiTimer = 3.2f
-                        spawnRing(e.pos.x, e.pos.y, 0xFFFF6622.toInt(), 0.42f, 24f, 195f)
-                        for (k in 0 until 6) {
-                            val a = e.angle + k * (PI.toFloat() / 3f)
-                            spawnEnemyBullet(e.pos.x, e.pos.y, cos(a) * 310f, sin(a) * 310f, 0xFFFF6622.toInt(), 8.5f)
+                    if (e.aiTimer <= 0f && dist < 210f) {
+                        e.aiTimer = 3.1f
+                        e.recovery = 0.42f
+                        val slamR = 170f
+                        spawnRing(e.pos.x, e.pos.y, 0xFFFF6622.toInt(), 0.42f, 22f, slamR)
+                        spawnBurst(e.pos.x, e.pos.y, 0xFFFF8833.toInt(), 14, 280f)
+                        audio.play(SfxType.EXPLODE_SMALL, 0.58f, 0.08f, 0.78f)
+                        addShake(0.20f)
+                        if (!player.isInvulnerable && dist <= slamR + player.radius &&
+                            map.segmentHitsWallAxis(e.pos.x, e.pos.y, player.pos.x, player.pos.y) == 0) {
+                            damagePlayer(DamageSource.BRUTE, e.pos.x, e.pos.y)
                         }
                     }
                 }
@@ -1761,10 +1774,26 @@ class GameEngine(context: Context) {
         val r = b.explosionRadius
         if (b.dangerous && hypot(player.pos.x-b.pos.x,player.pos.y-b.pos.y) < r)
             damagePlayer(DamageSource.BLAST,b.pos.x,b.pos.y)
-        spawnRing(b.pos.x, b.pos.y, b.color, 0.32f, 12f, r)
-        spawnBurst(b.pos.x, b.pos.y, b.color, 14, 300f)
-        audio.play(SfxType.EXPLODE_SMALL, 0.55f, 0.12f)
-        addShake(0.18f)
+        if (b.dangerous) {
+            // M-6 Grenade Launcher: heavy grenade detonation with shockwave, fire burst & rising smoke
+            spawnRing(b.pos.x, b.pos.y, 0xFFFF8833.toInt(), 0.42f, 16f, r * 1.12f)
+            spawnRing(b.pos.x, b.pos.y, 0xFFFFDD77.toInt(), 0.28f, 10f, r * 0.72f)
+            spawnBurst(b.pos.x, b.pos.y, 0xFFFF6622.toInt(), 24, 380f)
+            for (k in 0 until 3) {
+                val p = particles.obtain() ?: break
+                val ang = k * 2.1f + rng.nextFloat()
+                p.initGhost(b.pos.x + cos(ang) * 26f, b.pos.y + sin(ang) * 26f, ang, 0xFF44403A.toInt(), 0.58f, 52f)
+            }
+            audio.play(SfxType.BOMB, 0.54f, 0.08f, 1.08f)
+            audio.play(SfxType.EXPLODE_BIG, 0.62f, 0.10f)
+            addShake(0.32f)
+            haptics.lightTap()
+        } else {
+            spawnRing(b.pos.x, b.pos.y, b.color, 0.32f, 12f, r)
+            spawnBurst(b.pos.x, b.pos.y, b.color, 14, 300f)
+            audio.play(SfxType.EXPLODE_SMALL, 0.55f, 0.12f)
+            addShake(0.18f)
+        }
 
         val splashDmg = if (player.instaKillTimer > 0f) 9999f else b.damage * 0.78f
         enemies.forEachActive { eIdx, e ->
@@ -1894,8 +1923,13 @@ class GameEngine(context: Context) {
             audio.play(SfxType.KILL_CONFIRM, 0.45f, 0.04f, killPitch)
             audio.play(SfxType.EXPLODE_SMALL, if (e.type == EnemyType.BRUTE) 0.8f else 0.48f, 0.12f)
             addShake(if (e.type == EnemyType.BRUTE) 0.34f else 0.14f)
-            spawnRing(e.pos.x, e.pos.y, col, 0.30f, 10f, e.radius * 3.0f)
-            spawnBurst(e.pos.x, e.pos.y, col, if (e.type == EnemyType.BRUTE) 28 else 15, 330f)
+            spawnRing(e.pos.x, e.pos.y, col, 0.32f, 10f, e.radius * 3.2f)
+            spawnBurst(e.pos.x, e.pos.y, col, if (e.type == EnemyType.BRUTE) 30 else 18, 360f)
+            for (k in 0 until if (e.type == EnemyType.BRUTE) 3 else 2) {
+                val gp = particles.obtain() ?: break
+                val ang = rng.nextFloat() * 6.28f
+                gp.initGhost(e.pos.x + cos(ang) * 14f, e.pos.y + sin(ang) * 14f, ang, col, 0.55f, e.radius * 1.4f)
+            }
             val txt = if (player.doublePointsTimer > 0f) "+$essenceGain x2" else "+$essenceGain"
             spawnFloatText(e.pos.x, e.pos.y - 12f, txt, if (player.instaKillTimer > 0f) 0xFFB7CA5A.toInt() else col, 0.72f, if (combo.multiplier >= 4) 1.05f else 0.90f)
         }

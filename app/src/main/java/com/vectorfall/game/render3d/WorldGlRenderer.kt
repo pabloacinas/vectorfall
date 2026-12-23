@@ -581,38 +581,74 @@ internal class WorldGlRenderer(
                 val arc = sin(t * PI.toFloat()) * 2.0f
                 grenMesh.draw(uModel, gx * s, arc + 0.10f, gy * s, yawDeg = t * 540f, pitchDeg = t * 360f, sx = 0.75f, sy = 0.75f, sz = 0.75f)
             }
-        }
-
-        // 8. Fallen corpses (quality >= 1)
-        bindMaterial(texMetalAlbedo, texMetalNrm, if (isBunker) 0.34f else 0f, if (isBunker) 0.25f else 0f)
-        if (snapshot.quality > 0) {
-            for (i in 0 until snapshot.fallenCount) {
-                val f = snapshot.fallen[i]
-                if (!camera.isVisibleSim(f.x, f.y, 140f)) continue
-                val prog = min(1f, f.age * 3f)
-                val fade = (1f - f.age / 5f).coerceIn(0f, 1f)
-                val mName = when (f.row) {
-                    3 -> "enemy_wanderer"
-                    4 -> "enemy_splitter"
-                    5 -> "enemy_hound"
-                    6 -> "enemy_orbiter"
-                    7 -> "enemy_bomber"
-                    8 -> "enemy_brute"
-                    9 -> "enemy_phantom"
-                    10 -> "boss_verdugo"
-                    11 -> "boss_portador"
-                    12 -> "boss_coronel"
-                    13 -> "enemy_parasite"
-                    else -> if (theme == 1) "helix_zombie" else if (theme == 2) "enemy_crypt_zombie" else "zombie"
-                }
-                setInstance(darken = 0.45f, alpha = fade * 0.85f, emissive = 0.25f)
-                meshes[mName]?.draw(
-                    uModel, f.x * s, 0.08f, f.y * s,
-                    yawDeg = -f.angle * 57.29578f,
-                    sx = 0.72f, sy = 0.72f, sz = 0.72f,
-                    pitchDeg = 82f * prog
+            // M-6 Grenade Launcher rounds: real spinning 3D grenade shells flying in a tactical parabolic arc
+            setInstance(tintR = 1f, tintG = 0.42f, tintB = 0.14f, tintA = 0.30f, emissive = 1.35f)
+            for (i in 0 until snapshot.pBulletCount) {
+                val b = snapshot.pBullets[i]
+                if (!b.isLauncher) continue
+                val flightT = ((1f - b.lifeRatio) * 2.4f).coerceIn(0f, 1f)
+                val arcY = 0.96f + sin(flightT * PI.toFloat()) * 1.15f
+                val spin = (1f - b.lifeRatio) * 1450f + i * 70f
+                grenMesh.draw(
+                    uModel, b.x * s, arcY, b.y * s,
+                    yawDeg = spin, pitchDeg = spin * 0.72f, rollDeg = spin * 0.45f,
+                    sx = 1.05f, sy = 1.05f, sz = 1.05f
                 )
             }
+        }
+
+        // 8. Fallen corpses: directional knockback ragdoll tumble + ground bounce + ash sink dissolve
+        bindMaterial(texMetalAlbedo, texMetalNrm, if (isBunker) 0.34f else 0f, if (isBunker) 0.25f else 0f)
+        val maxFallenAge = if (snapshot.quality == 0) 3.0f else 5.0f
+        for (i in 0 until snapshot.fallenCount) {
+            val f = snapshot.fallen[i]
+            if (!camera.isVisibleSim(f.x, f.y, 160f)) continue
+            val mName = when (f.row) {
+                3 -> "enemy_wanderer"
+                4 -> "enemy_splitter"
+                5 -> "enemy_hound"
+                6 -> "enemy_orbiter"
+                7 -> "enemy_bomber"
+                8 -> "enemy_brute"
+                9 -> "enemy_phantom"
+                10 -> "boss_verdugo"
+                11 -> "boss_portador"
+                12 -> "boss_coronel"
+                13 -> "enemy_parasite"
+                else -> if (theme == 1) "helix_zombie" else if (theme == 2) "enemy_crypt_zombie" else "zombie"
+            }
+            val baseScale = when (f.row) {
+                10, 11, 12 -> 1.16f
+                8 -> 1.02f
+                5 -> 0.80f
+                13 -> 0.62f
+                else -> (f.size / 26f).coerceIn(0.64f, 0.94f)
+            }
+            // Phase 1 (0..0.42s): backward knockback launch & tumble; Phase 2 (0.42..0.58s): ground bounce
+            val tFall = (f.age / 0.42f).coerceIn(0f, 1f)
+            val easeOut = 1f - (1f - tFall) * (1f - tFall)
+            val kbDist = (if (f.row in 10..12) 0.48f else 0.88f) * easeOut
+            val fx3 = f.x * s - cos(f.angle) * kbDist
+            val fz3 = f.y * s - sin(f.angle) * kbDist
+            val hop = sin(tFall * PI.toFloat()) * (if (f.row in 10..12) 0.22f else 0.42f)
+            val bounce = if (f.age in 0.42f..0.58f) sin(((f.age - 0.42f) / 0.16f) * PI.toFloat()) * 0.10f else 0f
+            val dissolveStart = maxFallenAge - 1.35f
+            val dissolveT = ((f.age - dissolveStart) / 1.35f).coerceIn(0f, 1f)
+            val sinkY = dissolveT * 0.32f
+            val y3 = (0.10f + hop + bounce - sinkY).coerceAtLeast(-0.22f)
+            val sideSign = if ((i and 1) == 0) 1f else -1f
+            val pitch = -90f * easeOut
+            val roll = sideSign * 26f * easeOut
+            val flashHit = (1f - f.age * 7.5f).coerceIn(0f, 0.70f)
+            val alpha = ((1f - dissolveT) * 0.90f).coerceIn(0f, 0.90f)
+
+            setInstance(flash = flashHit, darken = 0.28f + 0.32f * easeOut, alpha = alpha, emissive = 0.18f)
+            meshes[mName]?.draw(
+                uModel, fx3, y3, fz3,
+                yawDeg = -f.angle * 57.29578f + sideSign * 18f * easeOut,
+                sx = baseScale, sy = baseScale, sz = baseScale,
+                pitchDeg = pitch, rollDeg = roll
+            )
         }
 
         // 9. Active enemies & bosses (subtle armor/cloth wear so silhouettes pop against concrete)
@@ -837,7 +873,7 @@ internal class WorldGlRenderer(
                 0.56f, 0.50f, 0.42f, 0.55f, -snapshot.uiTime * 8f)
         }
 
-        // Trailing smoke behind explosive warheads (Plasma Launcher / Mod.BLAST)
+        // Trailing smoke behind explosive warheads (parabolic M-6 Launcher grenades & Mod.BLAST)
         val shotY = muzzlePos[1].coerceIn(0.85f, 1.18f)
         for (i in 0 until snapshot.pBulletCount) {
             val b = snapshot.pBullets[i]
@@ -845,8 +881,28 @@ internal class WorldGlRenderer(
             val vLen = hypot(b.vx, b.vy)
             val dx = if (vLen > 1f) b.vx / vLen else cos(snapshot.pAimAngle)
             val dz = if (vLen > 1f) b.vy / vLen else sin(snapshot.pAimAngle)
-            fx.billboard3D(b.x * s - dx * 0.36f, shotY + 0.04f, b.y * s - dz * 0.36f, 0.32f, 0.32f,
-                FxBatch3D.TILE_SMOKE_2, 4, 4, camera, 0.46f, 0.44f, 0.40f, 0.46f, snapshot.uiTime * 5f + i)
+            val flightT = ((1f - b.lifeRatio) * 2.4f).coerceIn(0f, 1f)
+            val py = if (b.isLauncher) 0.96f + sin(flightT * PI.toFloat()) * 1.15f else shotY + 0.04f
+            fx.billboard3D(b.x * s - dx * 0.36f, py, b.y * s - dz * 0.36f, if (b.isLauncher) 0.42f else 0.32f, if (b.isLauncher) 0.42f else 0.32f,
+                FxBatch3D.TILE_SMOKE_2, 4, 4, camera, 0.48f, 0.46f, 0.42f, if (b.isLauncher) 0.56f else 0.46f, snapshot.uiTime * 5f + i)
+            if (b.isLauncher) {
+                fx.billboard3D(b.x * s - dx * 0.72f, py - 0.06f, b.y * s - dz * 0.72f, 0.52f, 0.52f,
+                    FxBatch3D.TILE_SMOKE_1, 4, 4, camera, 0.38f, 0.36f, 0.34f, 0.34f, -snapshot.uiTime * 3f + i)
+            }
+        }
+
+        // Ground-impact dust puff when a knocked-back corpse hits the concrete floor
+        for (i in 0 until snapshot.fallenCount) {
+            val f = snapshot.fallen[i]
+            if (f.age !in 0.34f..0.72f) continue
+            if (!camera.isVisibleSim(f.x, f.y, 140f)) continue
+            val u = 1f - ((f.age - 0.34f) / 0.38f).coerceIn(0f, 1f)
+            val kbDist = if (f.row in 10..12) 0.48f else 0.88f
+            val fx3 = f.x * s - cos(f.angle) * kbDist
+            val fz3 = f.y * s - sin(f.angle) * kbDist
+            val sz = 0.36f + (1f - u) * 0.38f
+            fx.billboard3D(fx3, 0.24f + (1f - u) * 0.22f, fz3, sz, sz,
+                FxBatch3D.TILE_SMOKE_1, 4, 4, camera, 0.50f, 0.46f, 0.40f, u * 0.42f, i * 1.1f)
         }
 
         // Swirling toxic mist / smoke haze inside active floor hazards
@@ -1048,6 +1104,20 @@ internal class WorldGlRenderer(
             }
         }
 
+        // Crisp 3D steel-gold knife slash arc when out of ammo
+        if (snapshot.pNeedsKnife && snapshot.pMuzzle > 0f) {
+            val u = (snapshot.pMuzzle / 0.14f).coerceIn(0f, 1f)
+            val sweep = snapshot.pAimAngle + (0.5f - u) * 1.45f
+            val sx0 = px3 + cos(sweep - 0.55f) * 0.85f
+            val sz0 = pz3 + sin(sweep - 0.55f) * 0.85f
+            val sx1 = px3 + cos(sweep + 0.55f) * 1.15f
+            val sz1 = pz3 + sin(sweep + 0.55f) * 1.15f
+            fx.texturedBeam3D(sx0, 1.02f, sz0, sx1, 1.02f, sz1, 0.34f,
+                FxBatch3D.TILE_TRACE, 1.0f, 0.92f, 0.68f, 0.25f * u, 0.96f * u)
+            fx.billboard3D(sx1, 1.02f, sz1, 0.36f * u, 0.36f * u,
+                FxBatch3D.TILE_SPARK_1, 4, 4, camera, 1.0f, 0.90f, 0.60f, 0.90f * u, sweep)
+        }
+
         // Player projectiles: crisp, readable ballistic tracers & distinct special warheads for ALL weapons
         for (i in 0 until snapshot.pBulletCount) {
             val b = snapshot.pBullets[i]
@@ -1066,8 +1136,15 @@ internal class WorldGlRenderer(
                 dirX = cos(snapshot.pAimAngle); dirZ = sin(snapshot.pAimAngle)
             }
 
-            if (b.isExplosive) {
-                // Plasma Launcher M-6, Ray Vector & Mod.BLAST: fiery warhead + flare + flame wake
+            if (b.isLauncher) {
+                // 3D grenade shell is drawn in mesh pass; attach bright fuse spark + flame tail along parabolic arc
+                val flightT = ((1f - b.lifeRatio) * 2.4f).coerceIn(0f, 1f)
+                val arcY = 0.96f + sin(flightT * PI.toFloat()) * 1.15f
+                fx.billboard3D(x1, arcY + 0.08f, z1, 0.34f, 0.34f, FxBatch3D.TILE_FLARE, 4, 4, camera, 1f, 0.72f, 0.24f, 0.94f)
+                fx.billboard3D(x1 - dirX * 0.24f, arcY, z1 - dirZ * 0.24f, 0.28f, 0.28f,
+                    FxBatch3D.TILE_FIRE_1, 4, 4, camera, 1f, 0.52f, 0.14f, 0.82f, snapshot.uiTime * 14f + i)
+            } else if (b.isExplosive) {
+                // Ray Vector & Mod.BLAST: fiery warhead + flare + flame wake
                 val sz = (b.radius * s * 2.45f).coerceIn(0.24f, 0.54f)
                 fx.billboard3D(x1, shotY, z1, sz, sz, FxBatch3D.TILE_FIRE_2, 4, 4, camera, r, g, bl, 0.96f, snapshot.uiTime * 10f + i)
                 fx.billboard3D(x1, shotY, z1, sz * 0.78f, sz * 0.78f, FxBatch3D.TILE_FLARE, 4, 4, camera, 1f, 0.96f, 0.84f, 0.94f)
