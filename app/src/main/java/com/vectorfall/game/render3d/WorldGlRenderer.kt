@@ -13,6 +13,7 @@ import com.vectorfall.game.entities.PickupType
 import com.vectorfall.game.maps.BoxPhase
 import com.vectorfall.game.maps.InteractableKind
 import com.vectorfall.game.maps.MapId
+import com.vectorfall.game.weapons.WeaponId
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.*
@@ -124,14 +125,14 @@ internal class WorldGlRenderer(
         return prog
     }
 
-    private fun loadTexture(assetPath: String, repeat: Boolean): Int {
+    private fun loadTexture(assetPath: String, repeat: Boolean, useMipmaps: Boolean = true): Int {
         val id = IntArray(1)
         glGenTextures(1, id, 0)
         glBindTexture(GL_TEXTURE_2D, id[0])
         val wrap = if (repeat) GL_REPEAT else GL_CLAMP_TO_EDGE
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap)
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, if (useMipmaps) GL_LINEAR_MIPMAP_LINEAR else GL_LINEAR)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
         val opts = BitmapFactory.Options().apply {
             inScaled = false
@@ -140,7 +141,7 @@ internal class WorldGlRenderer(
         val bmp = assets.open(assetPath).use { BitmapFactory.decodeStream(it, null, opts) }
         check(bmp != null) { "Missing texture asset: $assetPath" }
         GLUtils.texImage2D(GL_TEXTURE_2D, 0, bmp, 0)
-        glGenerateMipmap(GL_TEXTURE_2D)
+        if (useMipmaps) glGenerateMipmap(GL_TEXTURE_2D)
         bmp.recycle()
         return id[0]
     }
@@ -198,7 +199,7 @@ internal class WorldGlRenderer(
         texMetalAlbedo = loadTexture("textures3d/bunker_metal_albedo.jpg", repeat = true)
         texMetalNrm = loadTexture("textures3d/bunker_metal_nrm.jpg", repeat = true)
         texDecals = loadTexture("textures3d/bunker_decals.png", repeat = false)
-        texVfx = loadTexture("textures3d/vfx_atlas.png", repeat = false)
+        texVfx = loadTexture("textures3d/vfx_atlas.png", repeat = false, useMipmaps = false)
 
         glEnable(GL_DEPTH_TEST)
         glDepthFunc(GL_LEQUAL)
@@ -730,14 +731,14 @@ internal class WorldGlRenderer(
             }
         }
 
-        if (snapshot.quality >= 2) {
+        if (snapshot.quality >= 1) {
             for (i in 0 until snapshot.casingCount) {
                 val c = snapshot.casings[i]
                 if (!camera.isVisibleSim(c.x, c.y, 80f)) continue
                 val d = min(42f, c.age * 195f)
                 val cx = (c.x - sin(c.angle) * d) * s
                 val cz = (c.y + cos(c.angle) * d) * s
-                fx.quadXZ(cx, cz, 0.042f, 0.020f, 0.035f, 0.82f, 0.68f, 0.34f, 0.85f)
+                fx.quadXZ(cx, cz, 0.048f, 0.022f, 0.035f, 0.86f, 0.72f, 0.36f, 0.88f)
             }
         }
 
@@ -760,9 +761,9 @@ internal class WorldGlRenderer(
         for (i in 0 until snapshot.hazardCount) {
             val h = snapshot.hazards[i]
             val r = h.radius * s
-            val a = if (h.warning) 0.18f + 0.12f * sin(snapshot.uiTime * 15f) else 0.38f
-            if (h.toxic) fx.discXZ(h.x * s, h.y * s, r, 0.050f, 0.55f, 0.82f, 0.22f, a, a * 0.45f, 18)
-            else fx.discXZ(h.x * s, h.y * s, r, 0.050f, 0.95f, 0.28f, 0.12f, a, a * 0.45f, 18)
+            val a = if (h.warning) 0.18f + 0.12f * sin(snapshot.uiTime * 15f) else 0.36f
+            if (h.toxic) fx.discXZ(h.x * s, h.y * s, r, 0.050f, 0.50f, 0.78f, 0.20f, a, a * 0.40f, 18)
+            else fx.discXZ(h.x * s, h.y * s, r, 0.050f, 0.92f, 0.26f, 0.10f, a, a * 0.40f, 18)
             fx.ringXZ(h.x * s, h.y * s, r * 0.93f, r, 0.060f, if (h.toxic) 0.68f else 0.98f, if (h.toxic) 0.92f else 0.32f, 0.18f, 0.82f, 20)
         }
 
@@ -809,60 +810,137 @@ internal class WorldGlRenderer(
 
         fx.flush(additive = false, uUseTexLoc = uFxUseTex, texId = 0)
 
-        // --- Pass A2: Alpha-blended textured CC0 smoke, dust, scorch & impact puffs ---
+        // --- Pass A2: Alpha-blended textured CC0 smoke, dust, scorch, toxic mist & debris puffs ---
         fx.begin()
-        // Subtle gunsmoke puff right at muzzle when firing
-        if (snapshot.pMuzzle > 0.008f) {
+        // Weapon-scaled gunsmoke puff drifting from barrel mouth
+        if (snapshot.pMuzzle > 0.004f && !snapshot.pNeedsKnife) {
             val k = (snapshot.pMuzzle / 0.055f).coerceIn(0f, 1f)
-            val mx = muzzlePos[0] + cos(snapshot.pAimAngle) * (0.28f * (1f - k))
-            val mz = muzzlePos[2] + sin(snapshot.pAimAngle) * (0.28f * (1f - k))
-            fx.billboard3D(mx, muzzlePos[1] + 0.08f, mz, 0.22f + 0.18f * (1f - k), 0.22f + 0.18f * (1f - k),
-                FxBatch3D.TILE_SMOKE_2, 4, 4, camera, 0.68f, 0.66f, 0.62f, 0.34f * k, snapshot.uiTime * 3f)
+            val heavy = snapshot.pWeapon == WeaponId.FRACTAL_SHOTGUN ||
+                snapshot.pWeapon == WeaponId.PLASMA_LAUNCHER ||
+                snapshot.pWeapon == WeaponId.HYPERION_RAILGUN
+            val puffScale = if (heavy) 1.45f else 1.0f
+            val mx = muzzlePos[0] + cos(snapshot.pAimAngle) * (0.34f * (1f - k) * puffScale)
+            val mz = muzzlePos[2] + sin(snapshot.pAimAngle) * (0.34f * (1f - k) * puffScale)
+            val sz = (0.24f + 0.24f * (1f - k)) * puffScale
+            val smokeTile = FxBatch3D.TILE_SMOKE_1 + ((snapshot.uiTime * 18f).toInt() % 3)
+            fx.billboard3D(mx, muzzlePos[1] + 0.08f, mz, sz, sz,
+                smokeTile, 4, 4, camera, 0.72f, 0.70f, 0.65f, 0.42f * k, snapshot.uiTime * 3f)
         }
-        // Soft textured smoke & debris puffs from explosions / ghosts / ring bursts
+
+        // Dash boot dust & gravel kickup
+        if (snapshot.pIsDashing) {
+            val bx = px3 - cos(snapshot.pMoveAngle) * 0.42f
+            val bz = pz3 - sin(snapshot.pMoveAngle) * 0.42f
+            fx.billboard3D(bx, 0.24f, bz, 0.42f, 0.42f, FxBatch3D.TILE_SMOKE_1, 4, 4, camera,
+                0.62f, 0.58f, 0.52f, 0.45f, snapshot.uiTime * 6f)
+            fx.billboard3D(bx, 0.28f, bz, 0.32f, 0.32f, FxBatch3D.TILE_DIRT, 4, 4, camera,
+                0.56f, 0.50f, 0.42f, 0.55f, -snapshot.uiTime * 8f)
+        }
+
+        // Trailing smoke behind explosive warheads (Plasma Launcher / Mod.BLAST)
+        val shotY = muzzlePos[1].coerceIn(0.85f, 1.18f)
+        for (i in 0 until snapshot.pBulletCount) {
+            val b = snapshot.pBullets[i]
+            if (!b.isExplosive) continue
+            val vLen = hypot(b.vx, b.vy)
+            val dx = if (vLen > 1f) b.vx / vLen else cos(snapshot.pAimAngle)
+            val dz = if (vLen > 1f) b.vy / vLen else sin(snapshot.pAimAngle)
+            fx.billboard3D(b.x * s - dx * 0.36f, shotY + 0.04f, b.y * s - dz * 0.36f, 0.32f, 0.32f,
+                FxBatch3D.TILE_SMOKE_2, 4, 4, camera, 0.46f, 0.44f, 0.40f, 0.46f, snapshot.uiTime * 5f + i)
+        }
+
+        // Swirling toxic mist / smoke haze inside active floor hazards
+        for (i in 0 until snapshot.hazardCount) {
+            val h = snapshot.hazards[i]
+            if (h.warning) continue
+            val r = h.radius * s
+            val hx = h.x * s; val hz = h.y * s
+            if (h.toxic) {
+                fx.billboard3D(hx, 0.38f, hz, r * 0.82f, r * 0.65f, FxBatch3D.TILE_SMOKE_3, 4, 4, camera,
+                    0.56f, 0.88f, 0.24f, 0.42f, snapshot.uiTime * 0.7f + i)
+                fx.billboard3D(hx + cos(snapshot.uiTime + i) * r * 0.25f, 0.48f, hz + sin(snapshot.uiTime + i) * r * 0.25f,
+                    r * 0.55f, r * 0.50f, FxBatch3D.TILE_SMOKE_1, 4, 4, camera,
+                    0.46f, 0.76f, 0.20f, 0.34f, -snapshot.uiTime * 0.9f)
+            } else {
+                fx.billboard3D(hx, 0.58f, hz, r * 0.75f, r * 0.70f, FxBatch3D.TILE_SMOKE_2, 4, 4, camera,
+                    0.24f, 0.22f, 0.20f, 0.36f, snapshot.uiTime * 0.8f + i)
+            }
+        }
+
+        // Rising smoke wisps on burning enemies & subtle steam over nearby spawn vents (quality >= 1)
+        if (snapshot.quality >= 1) {
+            for (i in 0 until snapshot.enemyCount) {
+                val e = snapshot.enemies[i]
+                if (e.burn <= 0f || !camera.isVisibleSim(e.x, e.y, 120f)) continue
+                fx.billboard3D(e.x * s, 1.38f + (sin(snapshot.uiTime * 5f + i) * 0.14f), e.y * s, 0.42f, 0.42f,
+                    FxBatch3D.TILE_SMOKE_1, 4, 4, camera, 0.22f, 0.20f, 0.18f, 0.40f, snapshot.uiTime * 2f + i)
+            }
+            var vIdx = 0
+            while (vIdx < builtSpawnPts.size) {
+                val vx = builtSpawnPts[vIdx]; val vy = builtSpawnPts[vIdx + 1]
+                if (camera.isVisibleSim(vx, vy, 80f)) {
+                    val phase = (snapshot.uiTime * 0.55f + vIdx * 0.37f) % 1f
+                    val fade = sin(phase * PI.toFloat()) * 0.18f
+                    fx.billboard3D(vx * s, 0.16f + phase * 0.62f, vy * s, 0.45f + phase * 0.30f, 0.45f + phase * 0.30f,
+                        FxBatch3D.TILE_SMOKE_1, 4, 4, camera, 0.55f, 0.58f, 0.54f, fade, phase * 1.4f)
+                }
+                vIdx += 2
+            }
+        }
+
+        // Soft textured smoke, scorch marks & debris puffs from explosions / ghosts / shards
         for (i in 0 until snapshot.particleCount) {
             val p = snapshot.particles[i]
             val u = p.lifeRatio
             when (p.kind) {
                 ParticleKind.GHOST -> {
-                    val sz = (p.size * s * 1.15f).coerceIn(0.18f, 0.85f)
-                    fx.billboard3D(p.x * s, 0.55f + (1f - u) * 0.45f, p.y * s, sz, sz,
-                        FxBatch3D.TILE_SMOKE_1 + (i % 3), 4, 4, camera, 0.52f, 0.50f, 0.46f, u * 0.42f, p.angle)
+                    val sz = (p.size * s * 1.25f).coerceIn(0.20f, 0.90f)
+                    fx.billboard3D(p.x * s, 0.55f + (1f - u) * 0.50f, p.y * s, sz, sz,
+                        FxBatch3D.TILE_SMOKE_1 + (i % 3), 4, 4, camera, 0.52f, 0.50f, 0.46f, u * 0.45f, p.angle)
                 }
                 ParticleKind.RING -> {
-                    // Ground scorch & rising dark smoke on large blasts (grenades / explosions)
                     val rad = (p.size + (p.endSize - p.size) * (1f - u)) * s
-                    if (rad > 0.7f) {
-                        val smokeR = (rad * 0.58f).coerceAtMost(1.35f)
-                        fx.billboard3D(p.x * s, 0.45f + (1f - u) * 0.75f, p.y * s, smokeR, smokeR,
-                            FxBatch3D.TILE_SMOKE_2, 4, 4, camera, 0.28f, 0.26f, 0.24f, u * 0.48f, i * 0.7f)
+                    if (rad > 0.55f) {
+                        val scorchR = (rad * 0.65f).coerceAtMost(1.45f)
+                        fx.groundSpriteXZ(p.x * s, p.y * s, scorchR, scorchR, 0.045f, i * 0.9f,
+                            FxBatch3D.TILE_SCORCH, 4, 4, 0.10f, 0.09f, 0.08f, u * 0.52f)
+                        val smokeR = (rad * 0.62f).coerceAtMost(1.50f)
+                        fx.billboard3D(p.x * s, 0.45f + (1f - u) * 0.85f, p.y * s, smokeR, smokeR,
+                            FxBatch3D.TILE_SMOKE_2 + (i and 1), 4, 4, camera, 0.26f, 0.24f, 0.22f, u * 0.54f, i * 0.7f)
+                        if (u > 0.35f) {
+                            val debR = (rad * 0.52f).coerceAtMost(1.15f)
+                            fx.billboard3D(p.x * s, 0.38f + (1f - u) * 0.55f, p.y * s, debR, debR,
+                                FxBatch3D.TILE_DIRT, 4, 4, camera, 0.58f, 0.52f, 0.44f, (u - 0.35f) * 0.95f, i * 1.3f)
+                        }
                     }
                 }
                 ParticleKind.SHARD -> {
-                    val sz = (p.size * (0.5f + 0.5f * u) * s * 1.3f).coerceIn(0.08f, 0.38f)
+                    val sz = (p.size * (0.55f + 0.55f * u) * s * 1.45f).coerceIn(0.10f, 0.44f)
                     fx.billboard3D(p.x * s, 0.65f, p.y * s, sz, sz,
-                        FxBatch3D.TILE_DIRT, 4, 4, camera, 0.65f, 0.58f, 0.48f, u * 0.72f, p.angle)
+                        FxBatch3D.TILE_DIRT, 4, 4, camera, 0.68f, 0.62f, 0.52f, u * 0.78f, p.angle)
                 }
                 else -> Unit
             }
         }
         fx.flush(additive = false, uUseTexLoc = uFxUseTex, texId = texVfx)
 
-        // --- Pass B: Additive textured CC0 combat VFX (muzzle flashes, tracers, fire, sparks, rings) ---
+        // --- Pass B: Additive textured CC0 combat VFX (muzzle flashes, tracers, fire, flames, sparks, rings) ---
         fx.begin()
 
-        // Spawn portals (textured ring + ember core)
+        // Spawn portals (textured ring + ember scorch + dancing flame tongue)
         for (i in 0 until snapshot.portalCount) {
             val pt = snapshot.portals[i]
             if (!camera.isVisibleSim(pt.x, pt.y, 120f)) continue
             val pulse = 0.55f + 0.45f * sin(pt.timer * 20f)
-            fx.groundSpriteXZ(pt.x * s, pt.y * s, 0.72f, 0.72f, 0.065f, pt.timer * 2f,
-                FxBatch3D.TILE_RING, 4, 4, 0.96f, 0.28f, 0.12f, 0.65f * pulse)
-            fx.billboard3D(pt.x * s, 0.35f, pt.y * s, 0.42f, 0.42f,
-                FxBatch3D.TILE_SCORCH, 4, 4, camera, 0.95f, 0.32f, 0.14f, 0.52f * pulse, pt.timer * 3f)
+            fx.groundSpriteXZ(pt.x * s, pt.y * s, 0.76f, 0.76f, 0.065f, pt.timer * 2f,
+                FxBatch3D.TILE_RING, 4, 4, 0.96f, 0.28f, 0.12f, 0.68f * pulse)
+            fx.billboard3D(pt.x * s, 0.35f, pt.y * s, 0.44f, 0.44f,
+                FxBatch3D.TILE_SCORCH, 4, 4, camera, 0.95f, 0.32f, 0.14f, 0.54f * pulse, pt.timer * 3f)
+            fx.billboard3D(pt.x * s, 0.52f, pt.y * s, 0.34f, 0.48f,
+                FxBatch3D.TILE_FLAME, 4, 4, camera, 1.0f, 0.42f, 0.12f, 0.50f * pulse, sin(pt.timer * 6f) * 0.25f)
         }
 
-        // Restrained station active accents (no giant solid vertical blocks)
+        // Restrained station active accents + electric laser trap arcs
         for (i in 0 until snapshot.stationCount) {
             val st = snapshot.stations[i]
             if (!snapshot.unlockedZones[st.zoneId.coerceIn(0, 7)]) continue
@@ -870,8 +948,17 @@ internal class WorldGlRenderer(
             when {
                 st.kind == InteractableKind.BRAZIER -> {
                     val p = 0.85f + 0.2f * sin(snapshot.uiTime * 8f + i)
-                    fx.billboard3D(st.x * s, 1.28f, st.y * s, 0.34f * p, 0.42f * p,
-                        FxBatch3D.TILE_FIRE_1, 4, 4, camera, 1f, 0.58f, 0.16f, 0.72f, sin(snapshot.uiTime * 4f) * 0.2f)
+                    fx.billboard3D(st.x * s, 1.28f, st.y * s, 0.36f * p, 0.44f * p,
+                        FxBatch3D.TILE_FIRE_1, 4, 4, camera, 1f, 0.58f, 0.16f, 0.74f, sin(snapshot.uiTime * 4f) * 0.2f)
+                    fx.billboard3D(st.x * s, 1.44f, st.y * s, 0.26f * p, 0.38f * p,
+                        FxBatch3D.TILE_FLAME, 4, 4, camera, 1f, 0.78f, 0.26f, 0.62f, -sin(snapshot.uiTime * 5f) * 0.18f)
+                }
+                st.kind == InteractableKind.LASER_TRAP && st.activeTimer > 0f -> {
+                    val x0 = st.trapX * s; val z0 = st.trapY * s
+                    val x1 = (st.trapX + st.trapW) * s; val z1 = (st.trapY + st.trapH) * s
+                    val midZ = (z0 + z1) * 0.5f
+                    fx.texturedBeam3D(x0, 0.75f, midZ, x1, 0.75f, midZ, 0.24f,
+                        FxBatch3D.TILE_SPARK_1 + ((snapshot.uiTime * 24f).toInt() and 1), 0.18f, 0.92f, 1.0f, 0.85f, 0.85f)
                 }
                 st.kind == InteractableKind.TELEPORTER && snapshot.powerOn -> {
                     fx.groundSpriteXZ(st.x * s, st.y * s, 0.92f, 0.92f, 0.26f, snapshot.uiTime,
@@ -888,44 +975,145 @@ internal class WorldGlRenderer(
             }
         }
 
-        // Brief, warm, textured CC0 muzzle flash anchored strictly at animated weapon barrel tip
-        if (snapshot.pMuzzle > 0f && !snapshot.pNeedsKnife) {
-            val kick = (snapshot.pMuzzle / 0.055f).coerceIn(0f, 1f)
-            val tile = FxBatch3D.TILE_MUZZLE_1 + ((snapshot.uiTime * 40f).toInt() and 1)
-            val len = 0.48f + 0.34f * kick
-            val hw = 0.20f + 0.12f * kick
-            fx.muzzleFlash3D(
-                muzzlePos[0], muzzlePos[1], muzzlePos[2],
-                snapshot.pAimAngle, len, hw, tile,
-                1.0f, 0.82f, 0.44f, 0.92f * kick
-            )
-            // Tight hot core flare at barrel mouth
-            fx.billboard3D(muzzlePos[0], muzzlePos[1], muzzlePos[2], 0.16f * kick, 0.16f * kick,
-                FxBatch3D.TILE_FLARE, 4, 4, camera, 1f, 0.94f, 0.74f, 0.85f * kick)
+        // Active fire pool flames
+        for (i in 0 until snapshot.hazardCount) {
+            val h = snapshot.hazards[i]
+            if (h.warning || h.toxic) continue
+            val r = h.radius * s * 0.52f
+            val hx = h.x * s; val hz = h.y * s
+            val f = 0.85f + 0.22f * sin(snapshot.uiTime * 11f + i)
+            fx.billboard3D(hx, 0.42f, hz, r * f, r * 1.15f * f, FxBatch3D.TILE_FIRE_2, 4, 4, camera,
+                1f, 0.50f, 0.12f, 0.75f, sin(snapshot.uiTime * 4f + i) * 0.2f)
+            fx.billboard3D(hx + r * 0.32f, 0.36f, hz - r * 0.22f, r * 0.65f, r * 0.85f, FxBatch3D.TILE_FLAME, 4, 4, camera,
+                1f, 0.72f, 0.20f, 0.65f, -0.15f)
         }
 
-        // Player projectiles: short, crisp textured tracers (NO permanent beams on conventional weapons)
-        val shotY = muzzlePos[1].coerceIn(0.85f, 1.18f)
+        // Burning & cryo-stunned enemy status VFX
+        for (i in 0 until snapshot.enemyCount) {
+            val e = snapshot.enemies[i]
+            if (e.burn <= 0f && e.stun <= 0f) continue
+            if (!camera.isVisibleSim(e.x, e.y, 120f)) continue
+            val ex = e.x * s; val ez = e.y * s
+            if (e.burn > 0f) {
+                val flick = 0.82f + 0.25f * sin(snapshot.uiTime * 14f + i * 2f)
+                fx.billboard3D(ex, 0.95f, ez, 0.38f * flick, 0.50f * flick,
+                    FxBatch3D.TILE_FLAME, 4, 4, camera, 1.0f, 0.58f, 0.14f, 0.74f, sin(snapshot.uiTime * 6f + i) * 0.2f)
+                fx.billboard3D(ex, 0.72f, ez, 0.32f * flick, 0.32f * flick,
+                    FxBatch3D.TILE_FIRE_1, 4, 4, camera, 1.0f, 0.38f, 0.08f, 0.56f, i.toFloat())
+            }
+            if (e.stun > 0f) {
+                fx.billboard3D(ex, 0.98f, ez, 0.46f, 0.46f,
+                    FxBatch3D.TILE_SPARK_2, 4, 4, camera, 0.36f, 0.92f, 1.0f, 0.72f, snapshot.uiTime * 5f + i)
+            }
+        }
+
+        // Weapon-distinct textured CC0 muzzle flashes anchored strictly at animated weapon barrel tip
+        if (snapshot.pMuzzle > 0f && !snapshot.pNeedsKnife) {
+            val kick = (snapshot.pMuzzle / 0.055f).coerceIn(0f, 1f)
+            val mTile = FxBatch3D.TILE_MUZZLE_1 + ((snapshot.uiTime * 45f).toInt() % 3)
+            val w = snapshot.pWeapon
+            val len = when (w) {
+                WeaponId.FRACTAL_SHOTGUN -> 0.74f + 0.42f * kick
+                WeaponId.HYPERION_RAILGUN -> 0.88f + 0.46f * kick
+                WeaponId.PLASMA_LAUNCHER -> 0.68f + 0.38f * kick
+                else -> 0.52f + 0.36f * kick
+            }
+            val hw = when (w) {
+                WeaponId.FRACTAL_SHOTGUN, WeaponId.PLASMA_LAUNCHER -> 0.34f + 0.18f * kick
+                WeaponId.HYPERION_RAILGUN -> 0.24f + 0.12f * kick
+                else -> 0.24f + 0.14f * kick
+            }
+            val fr: Float; val fg: Float; val fb: Float
+            when (w) {
+                WeaponId.TESLA_ARC -> { fr = 0.35f; fg = 0.95f; fb = 1.0f }
+                WeaponId.RAY_VECTOR -> { fr = 0.72f; fg = 0.96f; fb = 0.36f }
+                WeaponId.HYPERION_RAILGUN -> { fr = 0.55f; fg = 0.82f; fb = 1.0f }
+                WeaponId.VORTEX_SMG -> { fr = 0.85f; fg = 0.96f; fb = 0.76f }
+                else -> { fr = 1.0f; fg = 0.82f; fb = 0.42f }
+            }
+            fx.muzzleFlash3D(
+                muzzlePos[0], muzzlePos[1], muzzlePos[2],
+                snapshot.pAimAngle, len, hw, mTile,
+                fr, fg, fb, 0.96f * kick
+            )
+            // Bright core flare + extra blast/spark for heavy or energy weapons
+            fx.billboard3D(muzzlePos[0], muzzlePos[1], muzzlePos[2], 0.26f * kick, 0.26f * kick,
+                FxBatch3D.TILE_FLARE, 4, 4, camera, 1f, 0.96f, 0.82f, 0.92f * kick)
+            if (w == WeaponId.FRACTAL_SHOTGUN || w == WeaponId.PLASMA_LAUNCHER) {
+                fx.billboard3D(muzzlePos[0], muzzlePos[1], muzzlePos[2], 0.40f * kick, 0.40f * kick,
+                    FxBatch3D.TILE_SCORCH, 4, 4, camera, 1.0f, 0.64f, 0.22f, 0.75f * kick, snapshot.uiTime * 12f)
+            } else if (w == WeaponId.TESLA_ARC || w == WeaponId.HYPERION_RAILGUN) {
+                fx.billboard3D(muzzlePos[0], muzzlePos[1], muzzlePos[2], 0.36f * kick, 0.36f * kick,
+                    FxBatch3D.TILE_SPARK_1, 4, 4, camera, fr, fg, fb, 0.85f * kick, snapshot.uiTime * 15f)
+            }
+        }
+
+        // Player projectiles: crisp, readable ballistic tracers & distinct special warheads for ALL weapons
         for (i in 0 until snapshot.pBulletCount) {
             val b = snapshot.pBullets[i]
-            val r = FxBatch3D.red(b.color); val g = FxBatch3D.green(b.color); val bl = FxBatch3D.blue(b.color)
-            if (b.isWonder && b.isExplosive) {
-                val sz = (b.radius * s * 2.2f).coerceIn(0.18f, 0.48f)
-                fx.billboard3D(b.x * s, shotY, b.y * s, sz, sz, FxBatch3D.TILE_FIRE_2, 4, 4, camera, r, g, bl, 0.95f, snapshot.uiTime * 9f)
-                fx.billboard3D(b.x * s, shotY, b.y * s, sz * 0.65f, sz * 0.65f, FxBatch3D.TILE_FLARE, 4, 4, camera, 1f, 0.95f, 0.85f, 0.90f)
+            var r = FxBatch3D.red(b.color); var g = FxBatch3D.green(b.color); var bl = FxBatch3D.blue(b.color)
+            val x1 = b.x * s; val z1 = b.y * s
+            // Compute exact normalized travel direction (works even on frame 0 when prevPos == pos)
+            var dirX = b.vx; var dirZ = b.vy
+            var dLen = hypot(dirX, dirZ)
+            if (dLen < 1f) {
+                dirX = b.x - b.px; dirZ = b.y - b.py
+                dLen = hypot(dirX, dirZ)
+            }
+            if (dLen > 1e-4f) {
+                dirX /= dLen; dirZ /= dLen
             } else {
-                // Limit tracer tail length to stay crisp and ballistic
-                val x1 = b.x * s; val z1 = b.y * s
-                var dx = (b.x - b.px) * s; var dz = (b.y - b.py) * s
-                val len = hypot(dx, dz)
-                val maxTail = if (b.isWonder) 1.35f else 0.72f
-                if (len > maxTail) {
-                    val f = maxTail / len
-                    dx *= f; dz *= f
+                dirX = cos(snapshot.pAimAngle); dirZ = sin(snapshot.pAimAngle)
+            }
+
+            if (b.isExplosive) {
+                // Plasma Launcher M-6, Ray Vector & Mod.BLAST: fiery warhead + flare + flame wake
+                val sz = (b.radius * s * 2.45f).coerceIn(0.24f, 0.54f)
+                fx.billboard3D(x1, shotY, z1, sz, sz, FxBatch3D.TILE_FIRE_2, 4, 4, camera, r, g, bl, 0.96f, snapshot.uiTime * 10f + i)
+                fx.billboard3D(x1, shotY, z1, sz * 0.78f, sz * 0.78f, FxBatch3D.TILE_FLARE, 4, 4, camera, 1f, 0.96f, 0.84f, 0.94f)
+                fx.texturedBeam3D(x1 - dirX * 0.75f, shotY, z1 - dirZ * 0.75f, x1, shotY, z1, 0.24f,
+                    FxBatch3D.TILE_TRACE, r, g, bl, 0.15f, 0.90f)
+            } else if (b.isWonder) {
+                // Tesla Arc: crackling electric bolt + glowing core
+                val tail = 1.25f
+                val tile = FxBatch3D.TILE_SPARK_1 + ((snapshot.uiTime * 30f).toInt() + i and 1)
+                fx.texturedBeam3D(x1 - dirX * tail, shotY, z1 - dirZ * tail, x1, shotY, z1, 0.28f,
+                    tile, r, g, bl, 0.35f, 1.0f)
+                fx.billboard3D(x1, shotY, z1, 0.30f, 0.30f, FxBatch3D.TILE_FLARE, 4, 4, camera, 0.85f, 1.0f, 1.0f, 0.96f)
+            } else {
+                // Ballistic rounds (Pistol P-9, SMG K-45, Shotgun R-12, Railgun):
+                // Warm up muted off-white pistol tracer so it reads cleanly against grey concrete
+                if (r > 0.82f && g > 0.80f && bl > 0.75f) {
+                    r = 1.0f; g = 0.88f; bl = 0.52f
                 }
-                val w = if (b.isWonder) 0.11f else 0.068f
-                fx.texturedBeam3D(x1 - dx, shotY, z1 - dz, x1, shotY, z1, w, FxBatch3D.TILE_TRACE, r, g, bl, 0.18f, 0.92f)
-                fx.billboard3D(x1, shotY, z1, w * 1.15f, w * 1.15f, FxBatch3D.TILE_FLARE, 4, 4, camera, 1f, 0.94f, 0.78f, 0.75f)
+                val isRail = b.pierce >= 3 || b.radius >= 8.5f
+                val tailLen = when {
+                    isRail -> 1.40f
+                    b.shotgun -> 0.54f
+                    else -> 0.72f
+                }
+                // TILE_TRACE bright needle occupies ~10% of tile width -> halfW 0.26..0.38 yields crisp 2-4px ballistic streak
+                val traceW = when {
+                    isRail -> 0.38f
+                    b.shotgun -> 0.22f
+                    else -> 0.28f
+                }
+                val tipSz = when {
+                    isRail -> 0.34f
+                    b.shotgun -> 0.20f
+                    else -> 0.25f
+                }
+                fx.texturedBeam3D(
+                    x1 - dirX * tailLen, shotY, z1 - dirZ * tailLen,
+                    x1, shotY, z1, traceW, FxBatch3D.TILE_TRACE, r, g, bl, 0.30f, 1.0f
+                )
+                // Bright hot leading tip so every single pistol round is unmistakable in flight
+                fx.billboard3D(x1, shotY, z1, tipSz, tipSz, FxBatch3D.TILE_FLARE, 4, 4, camera, 1f, 0.94f, 0.74f, 0.96f)
+                fx.billboard3D(x1, shotY, z1, tipSz * 0.55f, tipSz * 0.55f, FxBatch3D.TILE_SCORCH, 4, 4, camera, r, g, bl, 0.82f, i.toFloat())
+                if (b.incendiary) {
+                    fx.billboard3D(x1 - dirX * 0.22f, shotY, z1 - dirZ * 0.22f, 0.22f, 0.22f,
+                        FxBatch3D.TILE_FLAME, 4, 4, camera, 1.0f, 0.54f, 0.14f, 0.85f, snapshot.uiTime * 10f)
+                }
             }
         }
 
@@ -933,30 +1121,37 @@ internal class WorldGlRenderer(
         for (i in 0 until snapshot.eBulletCount) {
             val b = snapshot.eBullets[i]
             val r = FxBatch3D.red(b.color); val g = FxBatch3D.green(b.color); val bl = FxBatch3D.blue(b.color)
-            val sz = (b.radius * s * 2.4f).coerceIn(0.20f, 0.46f)
-            fx.billboard3D(b.x * s, 0.95f, b.y * s, sz, sz, FxBatch3D.TILE_FIRE_2, 4, 4, camera, r, g, bl, 0.90f, snapshot.uiTime * 8f + i)
-            fx.billboard3D(b.x * s, 0.95f, b.y * s, sz * 0.58f, sz * 0.58f, FxBatch3D.TILE_FLARE, 4, 4, camera, 1f, 0.92f, 0.80f, 0.85f)
+            val sz = (b.radius * s * 2.5f).coerceIn(0.22f, 0.50f)
+            fx.billboard3D(b.x * s, 0.95f, b.y * s, sz, sz, FxBatch3D.TILE_FIRE_2, 4, 4, camera, r, g, bl, 0.92f, snapshot.uiTime * 8f + i)
+            fx.billboard3D(b.x * s, 0.95f, b.y * s, sz * 0.65f, sz * 0.65f, FxBatch3D.TILE_FLARE, 4, 4, camera, 1f, 0.92f, 0.80f, 0.88f)
         }
 
-        // Textured combat particles (sparks, fire bursts, shockwave rings, lightning arcs)
+        // Textured combat particles (sparks, fire bursts, flames, shockwave rings, lightning arcs)
         for (i in 0 until snapshot.particleCount) {
             val p = snapshot.particles[i]
             val u = p.lifeRatio
             val cr = FxBatch3D.red(p.color); val cg = FxBatch3D.green(p.color); val cb = FxBatch3D.blue(p.color)
             when (p.kind) {
                 ParticleKind.SPARK -> {
-                    val sz = (p.size * (0.45f + 0.55f * u) * s * 2.1f).coerceIn(0.07f, 0.34f)
-                    val tile = if ((i and 1) == 0) FxBatch3D.TILE_SCORCH else FxBatch3D.TILE_FLARE
-                    fx.billboard3D(p.x * s, 0.72f, p.y * s, sz, sz, tile, 4, 4, camera, cr, cg, cb, u * 0.88f, p.angle)
+                    val sz = (p.size * (0.50f + 0.55f * u) * s * 2.5f).coerceIn(0.12f, 0.42f)
+                    val tile = when (i % 3) {
+                        0 -> FxBatch3D.TILE_SCORCH
+                        1 -> FxBatch3D.TILE_FLARE
+                        else -> FxBatch3D.TILE_SPARK_1
+                    }
+                    fx.billboard3D(p.x * s, 0.72f, p.y * s, sz, sz, tile, 4, 4, camera, cr, cg, cb, u * 0.92f, p.angle)
                 }
                 ParticleKind.RING -> {
                     val rad = (p.size + (p.endSize - p.size) * (1f - u)) * s
                     fx.groundSpriteXZ(p.x * s, p.y * s, rad, rad, 0.08f, p.angle,
-                        FxBatch3D.TILE_RING, 4, 4, cr, cg, cb, u * 0.78f)
-                    if (rad > 0.65f && u > 0.35f) {
-                        val fireR = (rad * 0.52f).coerceAtMost(1.15f)
+                        FxBatch3D.TILE_RING, 4, 4, cr, cg, cb, u * 0.82f)
+                    if (rad > 0.55f && u > 0.28f) {
+                        val fireR = (rad * 0.58f).coerceAtMost(1.30f)
+                        val fu = ((u - 0.28f) / 0.72f).coerceIn(0f, 1f)
                         fx.billboard3D(p.x * s, 0.55f, p.y * s, fireR, fireR,
-                            FxBatch3D.TILE_FIRE_1 + (i and 1), 4, 4, camera, 1f, 0.62f, 0.22f, (u - 0.35f) * 1.15f, i * 1.1f)
+                            FxBatch3D.TILE_FIRE_1 + (i and 1), 4, 4, camera, 1f, 0.62f, 0.20f, fu * 0.95f, i * 1.1f)
+                        fx.billboard3D(p.x * s, 0.68f, p.y * s, fireR * 0.72f, fireR * 0.88f,
+                            FxBatch3D.TILE_FLAME, 4, 4, camera, 1f, 0.82f, 0.30f, fu * 0.82f, -i * 0.7f)
                     }
                 }
                 ParticleKind.LIGHTNING -> {
@@ -971,7 +1166,7 @@ internal class WorldGlRenderer(
                         val j = if (seg == 3) 0f else (rng.nextFloat() * 2f - 1f) * 0.22f
                         val tx = x0 + dx * f + nx * j
                         val tz = z0 + dz * f + nz * j
-                        fx.texturedBeam3D(px, 0.95f, pz, tx, 0.95f, tz, 0.11f * u + 0.03f,
+                        fx.texturedBeam3D(px, 0.95f, pz, tx, 0.95f, tz, 0.20f * u + 0.06f,
                             FxBatch3D.TILE_SPARK_1 + (seg and 1), cr, cg, cb, u, u)
                         px = tx; pz = tz
                     }

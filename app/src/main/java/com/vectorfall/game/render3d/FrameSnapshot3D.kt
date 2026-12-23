@@ -45,8 +45,10 @@ internal class FrameSnapshot3D {
 
     class BulletSnap {
         var x = 0f; var y = 0f; var px = 0f; var py = 0f
+        var vx = 0f; var vy = 0f
         var radius = 6f; var color = 0; var isWonder = false
         var isPap = false; var isExplosive = false
+        var incendiary = false; var shotgun = false; var pierce = 0
     }
 
     class PickupSnap {
@@ -216,8 +218,10 @@ internal class FrameSnapshot3D {
             if (pBulletCount < pBullets.size) {
                 val d = pBullets[pBulletCount++]
                 d.x = b.pos.x; d.y = b.pos.y; d.px = b.prevPos.x; d.py = b.prevPos.y
+                d.vx = b.vel.x; d.vy = b.vel.y
                 d.radius = b.radius; d.color = b.color; d.isWonder = b.isWonder
                 d.isPap = b.isPackAPunched; d.isExplosive = b.explosionRadius > 0f
+                d.incendiary = b.incendiary; d.shotgun = b.shotgun; d.pierce = b.pierceLeft
             }
         }
 
@@ -226,6 +230,7 @@ internal class FrameSnapshot3D {
             if (eBulletCount < eBullets.size) {
                 val d = eBullets[eBulletCount++]
                 d.x = b.pos.x; d.y = b.pos.y; d.px = b.prevPos.x; d.py = b.prevPos.y
+                d.vx = b.vel.x; d.vy = b.vel.y
                 d.radius = b.radius; d.color = b.color
             }
         }
