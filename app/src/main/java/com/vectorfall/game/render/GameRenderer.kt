@@ -112,9 +112,8 @@ class GameRenderer(context: android.content.Context) {
 
     private fun layoutUiRects() {
         val cx = screenW * 0.5f
-        val cy = screenH * 0.5f
-        val btnW = (screenW * 0.28f).coerceIn(screenW * 0.24f, 500f)
-        val btnH = (screenH * 0.102f).coerceIn(screenH * 0.092f, 106f)
+        val btnW = (screenW * 0.27f).coerceIn(180f, 760f)
+        val btnH = (screenH * 0.102f).coerceIn(36f, 152f)
         val gap = screenH * 0.028f
 
         // Main menu buttons (left-aligned over cinematic cover, 3 clean options; Lab 3D removed from player menu)
@@ -126,15 +125,15 @@ class GameRenderer(context: android.content.Context) {
         menuLabRect.setEmpty()
         menuHelixLabRect.setEmpty()
 
-        // Shared back button safely tucked inside bottom band (87.5% .. 96.0% of screenH)
-        val backW = (screenW * 0.18f).coerceIn(screenW * 0.15f, 310f)
-        val backH = (screenH * 0.082f).coerceIn(screenH * 0.076f, 82f)
+        // Shared back button safely tucked inside bottom band (87.5% .. 96.2% of screenH)
+        val backW = (screenW * 0.17f).coerceIn(120f, 460f)
+        val backH = (screenH * 0.082f).coerceIn(32f, 118f)
         val backBottom = screenH * 0.962f
         backBtnRect.set(cx - backW * 0.5f, backBottom - backH, cx + backW * 0.5f, backBottom)
 
         // Map select cards (3 side-by-side) strictly above backBtnRect with clear safe margin
         val cardGap = screenW * 0.022f
-        val cardW = ((screenW * 0.90f - cardGap * 2f) / 3f).coerceAtMost(480f)
+        val cardW = ((screenW * 0.90f - cardGap * 2f) / 3f).coerceIn(120f, 720f)
         val mapTop = screenH * 0.205f
         val mapBottom = backBtnRect.top - screenH * 0.038f
         val cardH = (mapBottom - mapTop).coerceAtLeast(screenH * 0.48f)
@@ -155,7 +154,7 @@ class GameRenderer(context: android.content.Context) {
         // Game Over buttons
         val goY = screenH * 0.78f
         val goW = btnW * 0.86f
-        val goGap = (screenW * 0.02f).coerceIn(14f, 28f)
+        val goGap = (screenW * 0.02f).coerceIn(10f, 44f)
         gameOverRetryRect.set(cx - goW - goGap, goY, cx - goGap, goY + btnH)
         gameOverMenuRect.set(cx + goGap, goY, cx + goW + goGap, goY + btnH)
 
@@ -171,8 +170,8 @@ class GameRenderer(context: android.content.Context) {
         // Settings controls (5 compact rows safely above backBtnRect on 16:9 and 20:9)
         val sLeft = cx - screenW * 0.22f
         val barW = screenW * 0.30f
-        val barH = (screenH * 0.074f).coerceIn(screenH * 0.068f, 68f)
-        val muteGap = (screenW * 0.015f).coerceIn(12f, 24f)
+        val barH = (screenH * 0.074f).coerceIn(28f, 104f)
+        val muteGap = (screenW * 0.015f).coerceIn(10f, 36f)
         val muteW = screenW * 0.13f
         val row1 = screenH * 0.21f
         val rowStep = screenH * 0.122f
@@ -191,14 +190,14 @@ class GameRenderer(context: android.content.Context) {
         setShakeRect.set(sLeft, row4, sLeft + barW + muteGap + muteW, row4 + barH)
 
         val row5 = row4 + rowStep
-        val halfGap = (screenW * 0.006f).coerceIn(5f, 10f)
+        val halfGap = (screenW * 0.006f).coerceIn(4f, 16f)
         setQualityRect.set(sLeft, row5, cx - halfGap, row5 + barH)
         setBloodRect.set(cx + halfGap, row5, setShakeRect.right, row5 + barH)
 
         // Minimap top-right (left of pause button)
-        val margin = (screenH * 0.036f).coerceIn(screenH * 0.028f, 44f)
-        val pauseSize = (screenH * 0.092f).coerceIn(screenH * 0.082f, 104f)
-        val mmW = (screenW * 0.135f).coerceIn(screenW * 0.12f, 260f)
+        val margin = (screenH * 0.036f).coerceIn(12f, 58f)
+        val pauseSize = (screenH * 0.092f).coerceIn(36f, 136f)
+        val mmW = (screenW * 0.135f).coerceIn(110f, 380f)
         val mmH = mmW * 0.58f
         minimapRect.set(
             screenW - margin - pauseSize - margin * 0.55f - mmW,
@@ -415,7 +414,9 @@ class GameRenderer(context: android.content.Context) {
 
         capPaint.textSize = (16f * s).coerceIn(11f, 22f)
         val width = maxOf(capPaint.measureText(title), capPaint.measureText(status)) * 0.5f + 10f * s
-        val clampedX = x.coerceIn(width + 8f, screenW - width - 8f)
+        val minX = minOf(width + 8f, screenW * 0.5f)
+        val maxX = maxOf(minX, screenW - width - 8f)
+        val clampedX = x.coerceIn(minX, maxX)
         tmpRect.set(clampedX - width, y - 24f * s, clampedX + width, y + 16f * s)
         fillPaint.color = 0xcf111310.toInt()
         canvas.drawRoundRect(tmpRect, 4f * s, 4f * s, fillPaint)

@@ -53,13 +53,13 @@ class TouchController {
     fun resize(w: Float, h: Float) {
         screenW = w
         screenH = h
-        stickRadius = (h * 0.125f).coerceIn(h * 0.11f, 150f)
+        stickRadius = (h * 0.125f).coerceIn(48f, 190f)
 
-        val btnSize = (h * 0.132f).coerceIn(h * 0.115f, 144f)
-        val margin = (h * 0.036f).coerceIn(h * 0.028f, 44f)
+        val btnSize = (h * 0.132f).coerceIn(50f, 195f)
+        val margin = (h * 0.036f).coerceIn(12f, 58f)
 
         // Pause top-right
-        val pauseSize = (h * 0.092f).coerceIn(h * 0.082f, 104f)
+        val pauseSize = (h * 0.092f).coerceIn(36f, 136f)
         pauseBtnRect.set(w - margin - pauseSize, margin, w - margin, margin + pauseSize)
 
         // Dash bottom-right, Bomb above Dash
@@ -77,8 +77,8 @@ class TouchController {
         )
 
         // Compact weapon swap pill to the left of Dash
-        val swapW = (h * 0.23f).coerceIn(h * 0.20f, 240f)
-        val swapH = (h * 0.092f).coerceIn(h * 0.082f, 102f)
+        val swapW = (h * 0.23f).coerceIn(88f, 340f)
+        val swapH = (h * 0.092f).coerceIn(36f, 136f)
         swapWeaponBtnRect.set(
             dashBtnRect.left - margin * 0.65f - swapW,
             h - margin - swapH,
@@ -89,8 +89,8 @@ class TouchController {
         reloadBtnRect.set(swapWeaponBtnRect)
         reloadBtnRect.offset(0f, -swapH - margin * 0.28f)
         // Contextual Zombies Interact pill (bottom-center) — only active near doors/stations
-        val intW = (w * 0.26f).coerceIn(w * 0.22f, 480f)
-        val intH = (h * 0.112f).coerceIn(h * 0.098f, 118f)
+        val intW = (w * 0.26f).coerceIn(180f, 680f)
+        val intH = (h * 0.112f).coerceIn(42f, 160f)
         interactBtnRect.set(
             w * 0.5f - intW * 0.5f,
             h - margin - intH,

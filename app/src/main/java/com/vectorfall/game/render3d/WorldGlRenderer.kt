@@ -133,7 +133,11 @@ internal class WorldGlRenderer(
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
-        val bmp = assets.open(assetPath).use { BitmapFactory.decodeStream(it) }
+        val opts = BitmapFactory.Options().apply {
+            inScaled = false
+            inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+        }
+        val bmp = assets.open(assetPath).use { BitmapFactory.decodeStream(it, null, opts) }
         check(bmp != null) { "Missing texture asset: $assetPath" }
         GLUtils.texImage2D(GL_TEXTURE_2D, 0, bmp, 0)
         glGenerateMipmap(GL_TEXTURE_2D)
@@ -1059,7 +1063,7 @@ internal class WorldGlRenderer(
                     float key = max(dot(n, keyDir), 0.0);
                     float rim = max(dot(n, rimDir), 0.0);
                     vec3 halfV = normalize(keyDir + viewDir);
-                    float spec = pow(max(dot(n, halfV), 0.0), 20.0) * 0.16 * (0.35 + 0.65 * uTexMix);
+                    float spec = pow(max(dot(n, halfV), 0.0001), 20.0) * 0.16 * (0.35 + 0.65 * uTexMix);
                     vec3 amb = mix(vec3(0.11, 0.115, 0.12), vec3(0.155, 0.16, 0.155), uPower);
                     vec3 keyC = mix(vec3(0.72, 0.65, 0.54), vec3(0.90, 0.84, 0.72), uPower);
                     c = baseCol * (amb + key * keyC + rim * vec3(0.18, 0.23, 0.28)) + vec3(spec) * keyC;

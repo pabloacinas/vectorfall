@@ -84,8 +84,8 @@ class Camera3D {
         // Real ground half-span minus a modest 180-unit margin so edges stay clean without hiding cornered players
         val halfX = ((dist * halfTan * aspect) / WORLD_TO_3D - 180f).coerceIn(0f, mapWidthSim * 0.5f)
         val halfY = ((dist * halfTan / tiltSin) / WORLD_TO_3D - 180f).coerceIn(0f, mapHeightSim * 0.5f)
-        outXY[0] = rawSimX.coerceIn(halfX, mapWidthSim - halfX)
-        outXY[1] = rawSimY.coerceIn(halfY, mapHeightSim - halfY)
+        outXY[0] = rawSimX.coerceIn(halfX, max(halfX, mapWidthSim - halfX))
+        outXY[1] = rawSimY.coerceIn(halfY, max(halfY, mapHeightSim - halfY))
     }
 
     fun update(

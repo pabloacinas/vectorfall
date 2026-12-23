@@ -173,4 +173,27 @@ class Render3DTest {
             assertTrue("Weapon $w muzzle Y must be above waist (${pos[1]})", pos[1] in 0.85f..1.25f)
         }
     }
+
+    @Test fun touchControllerAndCameraHandleFlagshipAndExtremeResolutionsWithoutCrash() {
+        val touch = com.vectorfall.game.input.TouchController()
+        val cam = Camera3D()
+        val clamped = FloatArray(2)
+        val resolutions = listOf(
+            480 to 320,
+            960 to 432,
+            1280 to 720,
+            1920 to 1080,
+            2340 to 1080,   // Galaxy S25 landscape
+            3120 to 1440,   // Galaxy S25 Ultra QHD+ landscape
+            2560 to 1600,   // Tablet landscape
+            3840 to 2160    // 4K display
+        )
+        for ((w, h) in resolutions) {
+            touch.resize(w.toFloat(), h.toFloat())
+            assertTrue("stickRadius invalid on ${w}x${h}", touch.stickRadius > 0f)
+            cam.clampTargetSim(640f, 960f, 5120f, 2880f, w, h, clamped)
+            cam.update(clamped[0], clamped[1], 0f, 0f, w, h)
+            assertTrue("groundHalfSpanSimX invalid on ${w}x${h}", cam.groundHalfSpanSimX > 0f)
+        }
+    }
 }
